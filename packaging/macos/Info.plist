@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Loom</string>
+  <key>CFBundleDisplayName</key>
+  <string>Loom</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.zynoo71.loom</string>
+  <key>CFBundleExecutable</key>
+  <string>Loom</string>
+  <key>CFBundleIconFile</key>
+  <string>Loom</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <!-- English, and Simplified Chinese from Localizable.xcstrings: Settings' Auto picks the first of the Mac's languages among these. -->
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>zh-Hans</string>
+  </array>
+  <key>LSMinimumSystemVersion</key>
+  <string>26.0</string>
+  <!-- Menu bar only: no Dock icon, not in ⌘Tab. -->
+  <key>LSUIElement</key>
+  <true/>
+  <!-- loom://open opens the main window (loom open). -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>io.github.zynoo71.loom</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>loom</string>
+      </array>
+    </dict>
+  </array>
+  <!-- A neutral grey (Assets.xcassets): the sidebar's selection and the controls, unless a colour is picked in System Settings. -->
+  <key>NSAccentColorName</key>
+  <string>AccentColor</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>

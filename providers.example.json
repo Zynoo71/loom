@@ -1,0 +1,28 @@
+{
+  "providers": [
+    {
+      "id": "deepseek",
+      "preset": "deepseek",
+      "key_env": "DEEPSEEK_API_KEY",
+      "models": ["deepseek-flash", "deepseek-v4-pro"]
+    },
+    {
+      "id": "custom",
+      "name": "Custom relay",
+      "icon": "openai",
+      "chat": "https://api.example.com/v1",
+      "key_env": "CUSTOM_API_KEY",
+      "models": ["model-a", {"id": "short-name", "upstream": "vendor-model-2026-01-01"}]
+    },
+    {
+      "id": "ark",
+      "name": "Volcengine Ark",
+      "ark": "https://ark.cn-beijing.volces.com/api/v3",
+      "key_env": "ARK_API_KEY",
+      "models": [{"id": "seedream", "upstream": "doubao-seedream-5.0-lite", "kind": "image"}]
+    }
+  ],
+  "aliases": {
+    "ds": "deepseek/deepseek-flash"
+  }
+}

@@ -1,0 +1,2292 @@
+{
+  "billing": [
+    {
+      "cache_read": 50,
+      "cache_write": 10,
+      "calls": 2,
+      "cost": {
+        "CNY": 0.0004
+      },
+      "errors": 1,
+      "in": 100,
+      "name": "pay-as-you-go",
+      "out": 20,
+      "reasoning": 0,
+      "unpriced": 0
+    }
+  ],
+  "bucket": "day",
+  "clients": [
+    {
+      "agent": "claude-code",
+      "cache_read": 50,
+      "cache_write": 10,
+      "calls": 1,
+      "cost": {
+        "CNY": 0.0004
+      },
+      "errors": 0,
+      "in": 100,
+      "logo": "claudecode",
+      "name": "Claude Code",
+      "out": 20,
+      "reasoning": 0,
+      "unpriced": 0
+    },
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 1,
+      "cost": {},
+      "errors": 1,
+      "in": 0,
+      "logo": "unknown",
+      "name": "Unknown",
+      "out": 0,
+      "reasoning": 0,
+      "unpriced": 0
+    }
+  ],
+  "direct": [
+    {
+      "agent": "codex",
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 1,
+      "cost": {},
+      "errors": 0,
+      "in": 1000,
+      "logo": "codex",
+      "models": [
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 1,
+          "cost": {},
+          "errors": 0,
+          "in": 1000,
+          "name": "gpt-6",
+          "out": 200,
+          "reasoning": 0,
+          "unpriced": 1
+        }
+      ],
+      "name": "Codex",
+      "out": 200,
+      "reasoning": 0,
+      "series": [
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 1,
+          "cost": {},
+          "errors": 0,
+          "in": 1000,
+          "out": 200,
+          "reasoning": 0,
+          "unpriced": 1
+        }
+      ],
+      "unpriced": 1
+    }
+  ],
+  "hours": [
+    [
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      }
+    ],
+    [
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      }
+    ],
+    [
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      }
+    ],
+    [
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      }
+    ],
+    [
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 50,
+        "cache_write": 10,
+        "calls": 2,
+        "cost": {
+          "CNY": 0.0004
+        },
+        "errors": 1,
+        "in": 100,
+        "out": 20,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      }
+    ],
+    [
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      }
+    ],
+    [
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      },
+      {
+        "cache_read": 0,
+        "cache_write": 0,
+        "calls": 0,
+        "cost": {},
+        "errors": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0,
+        "unpriced": 0
+      }
+    ]
+  ],
+  "models": [
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 1,
+      "cost": {},
+      "errors": 1,
+      "in": 0,
+      "name": "quick",
+      "out": 0,
+      "provider": "relay",
+      "reasoning": 0,
+      "unpriced": 0
+    },
+    {
+      "cache_read": 50,
+      "cache_write": 10,
+      "calls": 1,
+      "cost": {
+        "CNY": 0.0004
+      },
+      "errors": 0,
+      "in": 100,
+      "name": "relay/flash",
+      "out": 20,
+      "provider": "relay",
+      "reasoning": 0,
+      "unpriced": 0
+    }
+  ],
+  "period": "7d",
+  "providers": [
+    {
+      "cache_read": 50,
+      "cache_write": 10,
+      "calls": 2,
+      "cost": {
+        "CNY": 0.0004
+      },
+      "errors": 1,
+      "in": 100,
+      "models": [
+        {
+          "cache_read": 50,
+          "cache_write": 10,
+          "calls": 1,
+          "cost": {
+            "CNY": 0.0004
+          },
+          "errors": 0,
+          "in": 100,
+          "name": "flash",
+          "out": 20,
+          "provider": "relay",
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 1,
+          "cost": {},
+          "errors": 1,
+          "in": 0,
+          "name": "quick",
+          "out": 0,
+          "provider": "relay",
+          "reasoning": 0,
+          "unpriced": 0
+        }
+      ],
+      "name": "relay",
+      "out": 20,
+      "reasoning": 0,
+      "series": [
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 0,
+          "cache_write": 0,
+          "calls": 0,
+          "cost": {},
+          "errors": 0,
+          "in": 0,
+          "out": 0,
+          "reasoning": 0,
+          "unpriced": 0
+        },
+        {
+          "cache_read": 50,
+          "cache_write": 10,
+          "calls": 2,
+          "cost": {
+            "CNY": 0.0004
+          },
+          "errors": 1,
+          "in": 100,
+          "out": 20,
+          "reasoning": 0,
+          "unpriced": 0
+        }
+      ],
+      "unpriced": 0
+    }
+  ],
+  "series": [
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 0,
+      "cost": {},
+      "errors": 0,
+      "in": 0,
+      "label": "11-21",
+      "out": 0,
+      "reasoning": 0,
+      "time": "2026-11-21T00:00:00+08:00",
+      "unpriced": 0
+    },
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 0,
+      "cost": {},
+      "errors": 0,
+      "in": 0,
+      "label": "11-22",
+      "out": 0,
+      "reasoning": 0,
+      "time": "2026-11-22T00:00:00+08:00",
+      "unpriced": 0
+    },
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 0,
+      "cost": {},
+      "errors": 0,
+      "in": 0,
+      "label": "11-23",
+      "out": 0,
+      "reasoning": 0,
+      "time": "2026-11-23T00:00:00+08:00",
+      "unpriced": 0
+    },
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 0,
+      "cost": {},
+      "errors": 0,
+      "in": 0,
+      "label": "11-24",
+      "out": 0,
+      "reasoning": 0,
+      "time": "2026-11-24T00:00:00+08:00",
+      "unpriced": 0
+    },
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 0,
+      "cost": {},
+      "errors": 0,
+      "in": 0,
+      "label": "11-25",
+      "out": 0,
+      "reasoning": 0,
+      "time": "2026-11-25T00:00:00+08:00",
+      "unpriced": 0
+    },
+    {
+      "cache_read": 0,
+      "cache_write": 0,
+      "calls": 0,
+      "cost": {},
+      "errors": 0,
+      "in": 0,
+      "label": "11-26",
+      "out": 0,
+      "reasoning": 0,
+      "time": "2026-11-26T00:00:00+08:00",
+      "unpriced": 0
+    },
+    {
+      "cache_read": 50,
+      "cache_write": 10,
+      "calls": 2,
+      "cost": {
+        "CNY": 0.0004
+      },
+      "errors": 1,
+      "in": 100,
+      "label": "11-27",
+      "out": 20,
+      "reasoning": 0,
+      "time": "2026-11-27T00:00:00+08:00",
+      "unpriced": 0
+    }
+  ],
+  "since": "2026-11-21T00:00:00+08:00",
+  "totals": {
+    "cache_read": 50,
+    "cache_write": 10,
+    "calls": 2,
+    "cost": {
+      "CNY": 0.0004
+    },
+    "errors": 1,
+    "in": 100,
+    "out": 20,
+    "reasoning": 0,
+    "unpriced": 0
+  }
+}

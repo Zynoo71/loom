@@ -1,0 +1,139 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// What the panel shows, and the menu bar icon with its light. The providers it reads are kept in Catalog, which the
+/// main window shares.
+@MainActor @Observable final class Store {
+    static let shared = Store()
+
+    var limits: [Limit] = []
+    var balances: [Limit] = []
+    var usage: UsageReport? // today's
+    var error: String?
+    /// Only a refresh the user asked for: that one turns the refresh icon.
+    var refreshing = false
+    var icon = Mark.image(points: NSStatusBar.system.thickness) {
+        didSet { StatusItem.shared.show(icon) }
+    }
+    /// Mark.lit's arguments while the light runs along the mark, for the menu bar's icon and the sidebar's brand alike;
+    /// nil while it is still.
+    var glow: (seconds: Double, dim: Double)?
+    /// Whether the gateway answers GET /activity, the long poll that runs all along; nil until it first does or fails.
+    var answering: Bool?
+    /// Whether the light runs on the mark while requests pass.
+    var motion = UserDefaults.standard.object(forKey: "motion") as? Bool
+        ?? !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        didSet { UserDefaults.standard.set(motion, forKey: "motion") }
+    }
+    var inMenuBar = UserDefaults.standard.object(forKey: "inMenuBar") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(inMenuBar, forKey: "inMenuBar")
+            StatusItem.shared.show(inMenuBar)
+        }
+    }
+
+    /// Opening the panel reads quietly, and Loom's re-read of limits five minutes old lands in place when it ends;
+    /// fresh (the refresh button) has Loom read the limits now.
+    func refresh(fresh: Bool = false) async {
+        if fresh { refreshing = true }
+        defer { if fresh { refreshing = false } }
+        do {
+            async let limitsRequest = API.get("/limits", as: LimitsReply.self)
+            async let healthRequest = API.get("/healthz", as: Health.self)
+            async let usageRequest = API.get("/usage?period=today", as: UsageReport.self)
+            let (limitsReply, health, usageReport) = try await (limitsRequest, healthRequest, usageRequest)
+            limits = limitsReply.limits
+            balances = limitsReply.balances ?? []
+            Catalog.shared.remember(health.providers)
+            usage = usageReport
+            error = nil
+            if let again = try await limitsReply.again(fresh: fresh) {
+                withAnimation(.smooth) {
+                    limits = again.limits
+                    balances = again.balances ?? []
+                }
+            }
+        } catch {
+            if Task.isCancelled { return } // the panel closed while it read: nothing is wrong
+            let host = Gateway.shared.base.host() ?? "", port = Gateway.shared.base.port ?? 0
+            self.error = Gateway.shared.stopReason ?? L("Loom isn't answering at \(host):\(port).")
+        }
+    }
+
+    private enum Light {
+        static let framesPerSecond = 15.0
+        /// The light runs one way along the mark, at least, for each request.
+        static let shortestRunSeconds = 1.0
+        static let dimInSeconds = 0.35, dimOutSeconds = 0.5
+        /// The more requests at once, the faster: a lap in 2 s for one, 1.4 s for two, 1 s for three or more.
+        static let speedByInflight = [1.0, 1.0, 1.43, 2.0]
+        static let speedEasing = 0.12
+    }
+
+    private static let widgetRefreshDelay = Duration.milliseconds(600)
+    private static let retryDelay = Duration.seconds(3)
+
+    @ObservationIgnored private var inflightCount = 0
+    @ObservationIgnored private var lastBusyAt = Date.distantPast
+    @ObservationIgnored private var isLightRunning = false
+
+    func watchActivity() async {
+        var lastSeq: Int?, lastStartedCount: Int?
+        var widgetRefresh: Task<Void, Never>?
+        while !Task.isCancelled {
+            do {
+                let activity = try await API.get(lastSeq.map { "/activity?seq=\($0)&wait=30" } ?? "/activity", as: Activity.self)
+                if answering != true { answering = true }
+                let wasBusy = inflightCount > 0
+                inflightCount = activity.inflight
+                let haveMoreStarted = lastStartedCount.map { activity.started > $0 } ?? false
+                if motion && (activity.inflight > 0 || haveMoreStarted) { keepLightRunning() }
+                if DesktopWidgetConfig.shared.enabled && activity.inflight == 0 && (wasBusy || haveMoreStarted) {
+                    widgetRefresh?.cancel()
+                    widgetRefresh = Task {
+                        try? await Task.sleep(for: Self.widgetRefreshDelay)
+                        if !Task.isCancelled {
+                            await refresh()
+                            await DesktopWidgetController.shared.refreshPeriodUsageIfNeeded()
+                        }
+                    }
+                }
+                lastSeq = activity.seq
+                lastStartedCount = activity.started
+            } catch {
+                if Task.isCancelled { return }
+                if answering != false { answering = false }
+                try? await Task.sleep(for: Self.retryDelay)
+            }
+        }
+    }
+
+    private func keepLightRunning() {
+        lastBusyAt = .now
+        guard !isLightRunning else { return }
+        isLightRunning = true
+        Task {
+            let markPoints = NSStatusBar.system.thickness
+            let dimStepIn = 1.0 / Light.framesPerSecond / Light.dimInSeconds
+            let dimStepOut = 1.0 / Light.framesPerSecond / Light.dimOutSeconds
+            var dim = 0.0, lightTime = 0.0, speed = 1.0, lastFrameAt = Date.now
+            while true {
+                let isBusy = inflightCount > 0 || Date.now.timeIntervalSince(lastBusyAt) < Light.shortestRunSeconds
+                dim = isBusy ? min(1.0, dim + dimStepIn) : max(0.0, dim - dimStepOut)
+                if !isBusy && dim == 0 { break }
+                // The light has its own clock, whose speed eases towards its target and never jumps.
+                let targetSpeed = Light.speedByInflight[min(inflightCount, Light.speedByInflight.count - 1)]
+                speed += (targetSpeed - speed) * Light.speedEasing
+                lightTime += Date.now.timeIntervalSince(lastFrameAt) * speed
+                lastFrameAt = .now
+                glow = (lightTime, dim)
+                if inMenuBar { icon = Mark.image(points: markPoints, lit: Mark.lit(seconds: lightTime, dim: dim)) }
+                try? await Task.sleep(for: .milliseconds(Int(1000 / Light.framesPerSecond)))
+            }
+            glow = nil
+            icon = Mark.image(points: markPoints)
+            isLightRunning = false
+        }
+    }
+}

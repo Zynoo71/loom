@@ -1,0 +1,40 @@
+{
+  "agents": [
+    {
+      "hidden": false,
+      "logo": "claudecode",
+      "name": "claude-code",
+      "title": "Claude Code"
+    },
+    {
+      "hidden": false,
+      "logo": "codex",
+      "name": "codex",
+      "title": "Codex"
+    },
+    {
+      "hidden": false,
+      "logo": "grok",
+      "name": "grok",
+      "title": "Grok"
+    },
+    {
+      "hidden": false,
+      "logo": "pi",
+      "name": "pi",
+      "title": "Pi"
+    },
+    {
+      "hidden": false,
+      "logo": "omp",
+      "name": "omp",
+      "title": "Oh My Pi"
+    },
+    {
+      "hidden": false,
+      "logo": "antigravity",
+      "name": "antigravity",
+      "title": "Antigravity"
+    }
+  ]
+}

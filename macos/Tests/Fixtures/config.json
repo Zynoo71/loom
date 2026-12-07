@@ -1,0 +1,616 @@
+{
+  "config": {
+    "aliases": {
+      "quick": {
+        "models": [
+          "relay/flash",
+          "relay/fast"
+        ]
+      }
+    },
+    "prices": {
+      "relay/flash": {
+        "currency": "CNY",
+        "in": 2,
+        "out": 8,
+        "unit": "mtok"
+      }
+    },
+    "providers": [
+      {
+        "anthropic": "https://relay.example.com",
+        "chat": "https://relay.example.com/v1",
+        "id": "relay",
+        "key_env": [
+          "RELAY_KEY",
+          {
+            "env": "RELAY_KEY_2",
+            "note": "backup"
+          }
+        ],
+        "models": [
+          "flash",
+          {
+            "id": "fast",
+            "upstream": "flash-2"
+          }
+        ],
+        "name": "Relay"
+      },
+      {
+        "id": "ts",
+        "key_env": "TS_KEY",
+        "models": [
+          "jev-1"
+        ],
+        "systemone": "https://ts.example.com"
+      },
+      {
+        "cli": "no-such-dreamina-cli",
+        "id": "dm",
+        "models": [
+          {
+            "id": "v",
+            "kind": "video"
+          }
+        ]
+      }
+    ]
+  },
+  "icons": [
+    "anthropic",
+    "antigravity",
+    "azure",
+    "claude",
+    "claudecode",
+    "cloudflare",
+    "codex",
+    "cohere",
+    "deepseek",
+    "doubao",
+    "flux",
+    "gemini",
+    "gemma",
+    "google",
+    "grok",
+    "groq",
+    "hailuo",
+    "hunyuan",
+    "ibm",
+    "jimeng",
+    "kimi",
+    "kling",
+    "meta",
+    "microsoft",
+    "midjourney",
+    "minimax",
+    "mistral",
+    "moonshot",
+    "nova",
+    "nvidia",
+    "ollama",
+    "omp",
+    "openai",
+    "openrouter",
+    "perplexity",
+    "pi",
+    "qwen",
+    "siliconcloud",
+    "stability",
+    "stepfun",
+    "typesafe",
+    "vidu",
+    "volcengine",
+    "wenxin",
+    "zhipu"
+  ],
+  "keys": {
+    "RELAY_KEY": {
+      "hint": "sk-…6789",
+      "source": "dotenv"
+    },
+    "RELAY_KEY_2": {
+      "source": "unset"
+    },
+    "TS_KEY": {
+      "source": "unset"
+    }
+  },
+  "kind_words": [
+    {
+      "kind": "image",
+      "words": [
+        "image",
+        "seedream",
+        "imagen",
+        "dall-e"
+      ]
+    },
+    {
+      "kind": "video",
+      "words": [
+        "video",
+        "seedance",
+        "veo-",
+        "sora"
+      ]
+    },
+    {
+      "kind": "decision",
+      "words": [
+        "clef",
+        "gemini-decision",
+        "jev-"
+      ]
+    }
+  ],
+  "path": "/tmp/loom/providers.json",
+  "presets": {
+    "anthropic": {
+      "anthropic": "https://api.anthropic.com",
+      "chat": "https://api.anthropic.com/v1"
+    },
+    "ark": {
+      "anthropic": "https://ark.cn-beijing.volces.com/api/compatible",
+      "ark": "https://ark.cn-beijing.volces.com/api/v3",
+      "chat": "https://ark.cn-beijing.volces.com/api/v3",
+      "responses": "https://ark.cn-beijing.volces.com/api/v3"
+    },
+    "ark-coding": {
+      "anthropic": "https://ark.cn-beijing.volces.com/api/coding",
+      "chat": "https://ark.cn-beijing.volces.com/api/coding/v3"
+    },
+    "ark-plan": {
+      "anthropic": "https://ark.cn-beijing.volces.com/api/plan",
+      "ark": "https://ark.cn-beijing.volces.com/api/plan/v3",
+      "chat": "https://ark.cn-beijing.volces.com/api/plan/v3",
+      "responses": "https://ark.cn-beijing.volces.com/api/plan/v3"
+    },
+    "azure": {
+      "anthropic": "https://\u003cresource\u003e.services.ai.azure.com/anthropic",
+      "chat": "https://\u003cresource\u003e.openai.azure.com/openai/v1",
+      "responses": "https://\u003cresource\u003e.openai.azure.com/openai/v1"
+    },
+    "cloudflare": {
+      "chat": "https://api.cloudflare.com/client/v4/accounts/\u003cresource\u003e/ai/v1",
+      "systemone": "https://api.cloudflare.com/client/v4/accounts/\u003cresource\u003e/ai"
+    },
+    "deepseek": {
+      "anthropic": "https://api.deepseek.com/anthropic",
+      "chat": "https://api.deepseek.com",
+      "responses": "https://api.deepseek.com"
+    },
+    "dreamina": {
+      "dreamina": "dreamina"
+    },
+    "gemini": {
+      "chat": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "systemone": "https://generativelanguage.googleapis.com"
+    },
+    "groq": {
+      "chat": "https://api.groq.com/openai/v1",
+      "responses": "https://api.groq.com/openai/v1"
+    },
+    "kimi-code": {
+      "anthropic": "https://api.kimi.com/coding",
+      "chat": "https://api.kimi.com/coding/v1"
+    },
+    "kimi-code-global": {
+      "anthropic": "https://api.kimi.ai/coding",
+      "chat": "https://api.kimi.ai/coding/v1"
+    },
+    "minimax": {
+      "anthropic": "https://api.minimaxi.com/anthropic",
+      "chat": "https://api.minimaxi.com/v1",
+      "responses": "https://api.minimaxi.com/v1"
+    },
+    "minimax-global": {
+      "anthropic": "https://api.minimax.io/anthropic",
+      "chat": "https://api.minimax.io/v1",
+      "responses": "https://api.minimax.io/v1"
+    },
+    "minimax-plan": {
+      "anthropic": "https://api.minimaxi.com/anthropic",
+      "chat": "https://api.minimaxi.com/v1",
+      "responses": "https://api.minimaxi.com/v1"
+    },
+    "minimax-plan-global": {
+      "anthropic": "https://api.minimax.io/anthropic",
+      "chat": "https://api.minimax.io/v1",
+      "responses": "https://api.minimax.io/v1"
+    },
+    "mistral": {
+      "chat": "https://api.mistral.ai/v1"
+    },
+    "moonshot": {
+      "anthropic": "https://api.moonshot.cn/anthropic",
+      "chat": "https://api.moonshot.cn/v1",
+      "responses": "https://api.moonshot.cn/v1"
+    },
+    "moonshot-global": {
+      "anthropic": "https://api.moonshot.ai/anthropic",
+      "chat": "https://api.moonshot.ai/v1",
+      "responses": "https://api.moonshot.ai/v1"
+    },
+    "ollama": {
+      "chat": "http://127.0.0.1:11434/v1",
+      "responses": "http://127.0.0.1:11434/v1",
+      "systemone": "http://127.0.0.1:11434"
+    },
+    "openai": {
+      "chat": "https://api.openai.com/v1",
+      "decisions": "https://api.openai.com/v1",
+      "images": "https://api.openai.com/v1",
+      "responses": "https://api.openai.com/v1"
+    },
+    "openrouter": {
+      "anthropic": "https://openrouter.ai/api",
+      "chat": "https://openrouter.ai/api/v1",
+      "images": "https://openrouter.ai/api/v1",
+      "responses": "https://openrouter.ai/api/v1",
+      "systemone": "https://openrouter.ai/api"
+    },
+    "qwen": {
+      "anthropic": "https://dashscope.aliyuncs.com/apps/anthropic",
+      "chat": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "responses": "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    },
+    "qwen-coding": {
+      "anthropic": "https://coding.dashscope.aliyuncs.com/apps/anthropic",
+      "chat": "https://coding.dashscope.aliyuncs.com/v1"
+    },
+    "qwen-coding-global": {
+      "anthropic": "https://coding-intl.dashscope.aliyuncs.com/apps/anthropic",
+      "chat": "https://coding-intl.dashscope.aliyuncs.com/v1"
+    },
+    "qwen-global": {
+      "anthropic": "https://dashscope-intl.aliyuncs.com/apps/anthropic",
+      "chat": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "responses": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    },
+    "siliconflow": {
+      "chat": "https://api.siliconflow.cn/v1",
+      "images": "https://api.siliconflow.cn/v1"
+    },
+    "siliconflow-global": {
+      "chat": "https://api.siliconflow.com/v1",
+      "images": "https://api.siliconflow.com/v1"
+    },
+    "typesafe": {
+      "systemone": "https://api.typesafe.ai"
+    },
+    "xai": {
+      "chat": "https://api.x.ai/v1",
+      "images": "https://api.x.ai/v1",
+      "responses": "https://api.x.ai/v1"
+    },
+    "zhipu": {
+      "chat": "https://open.bigmodel.cn/api/paas/v4"
+    },
+    "zhipu-coding": {
+      "anthropic": "https://open.bigmodel.cn/api/anthropic",
+      "chat": "https://open.bigmodel.cn/api/coding/paas/v4"
+    },
+    "zhipu-coding-global": {
+      "anthropic": "https://api.z.ai/api/anthropic",
+      "chat": "https://api.z.ai/api/coding/paas/v4"
+    },
+    "zhipu-global": {
+      "chat": "https://api.z.ai/api/paas/v4"
+    }
+  },
+  "tiles": [
+    {
+      "group": "official",
+      "id": "deepseek",
+      "logo": "deepseek",
+      "name": "DeepSeek",
+      "plans": [
+        {
+          "label": "API",
+          "name": "DeepSeek",
+          "preset": "deepseek"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "moonshot",
+      "logo": "kimi",
+      "name": "Kimi",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Kimi",
+          "preset": "moonshot"
+        },
+        {
+          "label": "Kimi Code",
+          "models": [
+            "kimi-for-coding"
+          ],
+          "name": "Kimi Code",
+          "preset": "kimi-code"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "qwen",
+      "logo": "qwen",
+      "name": "Qwen",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Qwen",
+          "preset": "qwen"
+        },
+        {
+          "label": "Coding Plan",
+          "models": [
+            "qwen3.7-plus"
+          ],
+          "name": "Qwen Coding Plan",
+          "preset": "qwen-coding"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "openai",
+      "logo": "openai",
+      "name": "OpenAI",
+      "plans": [
+        {
+          "label": "API",
+          "name": "OpenAI",
+          "preset": "openai"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "anthropic",
+      "logo": "anthropic",
+      "name": "Anthropic",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Anthropic",
+          "preset": "anthropic"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "gemini",
+      "logo": "gemini",
+      "name": "Gemini",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Gemini",
+          "preset": "gemini"
+        }
+      ],
+      "sub": "Google AI Studio"
+    },
+    {
+      "group": "official",
+      "id": "xai",
+      "logo": "grok",
+      "name": "xAI",
+      "plans": [
+        {
+          "label": "API",
+          "name": "xAI",
+          "preset": "xai"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "zhipu",
+      "logo": "zhipu",
+      "name": "Zhipu GLM",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Zhipu GLM",
+          "preset": "zhipu"
+        },
+        {
+          "label": "Coding Plan",
+          "models": [
+            "glm-5.3",
+            "glm-5.3-flash"
+          ],
+          "name": "GLM Coding Plan",
+          "note": "Same key as the API: the base URL decides which one is billed.",
+          "preset": "zhipu-coding"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "minimax",
+      "logo": "minimax",
+      "name": "MiniMax",
+      "plans": [
+        {
+          "label": "API",
+          "name": "MiniMax",
+          "preset": "minimax"
+        },
+        {
+          "label": "Token Plan",
+          "models": [
+            "MiniMax-M3"
+          ],
+          "name": "MiniMax Token Plan",
+          "preset": "minimax-plan"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "ark",
+      "logo": "volcengine",
+      "name": "Volcengine Ark",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Volcengine Ark",
+          "preset": "ark"
+        },
+        {
+          "label": "Coding Plan",
+          "models": [
+            "ark-code-latest"
+          ],
+          "name": "Ark Coding Plan",
+          "note": "Same key as the API: the base URL decides which one is billed.",
+          "preset": "ark-coding"
+        },
+        {
+          "label": "Agent Plan",
+          "name": "Ark Agent Plan",
+          "preset": "ark-plan"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "mistral",
+      "logo": "mistral",
+      "name": "Mistral",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Mistral",
+          "preset": "mistral"
+        }
+      ]
+    },
+    {
+      "group": "official",
+      "id": "azure",
+      "logo": "azure",
+      "name": "Azure",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Azure",
+          "note": "Use your deployments' names as model names.",
+          "preset": "azure",
+          "resource": "Resource name"
+        }
+      ],
+      "sub": "OpenAI · Foundry"
+    },
+    {
+      "group": "official",
+      "id": "typesafe",
+      "logo": "typesafe",
+      "name": "TypeSafe",
+      "plans": [
+        {
+          "label": "API",
+          "models": [
+            "jev-latest"
+          ],
+          "name": "TypeSafe",
+          "preset": "typesafe"
+        }
+      ],
+      "sub": "Jev"
+    },
+    {
+      "group": "official",
+      "id": "cloudflare",
+      "logo": "cloudflare",
+      "name": "Cloudflare",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Cloudflare",
+          "note": "The API token needs Workers AI permission.",
+          "preset": "cloudflare",
+          "resource": "Account ID",
+          "token": true
+        }
+      ],
+      "sub": "Workers AI"
+    },
+    {
+      "group": "relay",
+      "id": "openrouter",
+      "logo": "openrouter",
+      "name": "OpenRouter",
+      "plans": [
+        {
+          "label": "API",
+          "name": "OpenRouter",
+          "preset": "openrouter"
+        }
+      ]
+    },
+    {
+      "group": "relay",
+      "id": "siliconflow",
+      "logo": "siliconcloud",
+      "name": "SiliconFlow",
+      "plans": [
+        {
+          "label": "API",
+          "name": "SiliconFlow",
+          "preset": "siliconflow"
+        }
+      ]
+    },
+    {
+      "group": "relay",
+      "id": "groq",
+      "logo": "groq",
+      "name": "Groq",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Groq",
+          "preset": "groq"
+        }
+      ]
+    },
+    {
+      "group": "local",
+      "id": "ollama",
+      "logo": "ollama",
+      "name": "Ollama",
+      "plans": [
+        {
+          "label": "API",
+          "name": "Ollama",
+          "preset": "ollama"
+        }
+      ]
+    },
+    {
+      "group": "local",
+      "id": "dreamina",
+      "logo": "jimeng",
+      "name": "Dreamina",
+      "plans": [
+        {
+          "label": "CLI",
+          "name": "Dreamina",
+          "preset": "dreamina"
+        }
+      ]
+    }
+  ],
+  "version": "f2a0b5296a2c01a7",
+  "warnings": [
+    "providers[0] (relay): environment variable RELAY_KEY_2 is not set; the upstream will reject calls that use it",
+    "providers[1] (ts): environment variable TS_KEY is not set; the upstream will reject calls that use it"
+  ]
+}

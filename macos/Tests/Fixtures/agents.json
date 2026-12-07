@@ -1,0 +1,75 @@
+{
+  "agents": [
+    {
+      "alias_slots": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable"
+      ],
+      "can_restore": false,
+      "direct": true,
+      "lists": false,
+      "logo": "claudecode",
+      "loom": false,
+      "model": "",
+      "name": "claude-code",
+      "own": "",
+      "protocol": "anthropic",
+      "restart": false,
+      "title": "Claude Code"
+    },
+    {
+      "can_restore": false,
+      "direct": true,
+      "lists": false,
+      "logo": "codex",
+      "loom": false,
+      "model": "",
+      "name": "codex",
+      "own": "",
+      "protocol": "responses",
+      "restart": true,
+      "title": "Codex"
+    },
+    {
+      "can_restore": false,
+      "direct": false,
+      "lists": true,
+      "logo": "pi",
+      "loom": false,
+      "model": "",
+      "name": "pi",
+      "own": "",
+      "protocol": "chat",
+      "restart": false,
+      "title": "Pi"
+    },
+    {
+      "can_restore": false,
+      "direct": false,
+      "lists": true,
+      "logo": "omp",
+      "loom": false,
+      "model": "",
+      "name": "omp",
+      "own": "",
+      "protocol": "chat",
+      "restart": true,
+      "title": "Oh My Pi"
+    },
+    {
+      "can_restore": false,
+      "direct": true,
+      "lists": true,
+      "logo": "grok",
+      "loom": false,
+      "model": "",
+      "name": "grok",
+      "own": "",
+      "protocol": "chat",
+      "restart": true,
+      "title": "Grok"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+安装 Loom
+
+需要 macOS 26 和 Apple 芯片的 Mac。
+
+1. 把 Loom 拖进「应用程序」。
+2. 打开 Loom。第一次会被 macOS 拦下（Loom 没有经过 Apple 公证）：点「完成」，
+   打开「系统设置 → 隐私与安全性」，拉到「安全性」，在 Loom 那一行点「仍要打开」，输入密码。
+   也可以在终端执行一次：
+       xattr -dr com.apple.quarantine /Applications/Loom.app
+3. Loom 在菜单栏里。在 Providers 页加上你的提供方和它们的 key，
+   配置存在 ~/.config/loom/。要开机启动，在菜单栏面板里勾上 Open at Login。
+
+更新：在「设置 → 更新」里可直接应用内自动更新（无需再次放行）；也可手动退出 Loom 后拖入新版替换。

@@ -1,0 +1,87 @@
+{
+  "providers": [
+    {
+      "bases": {
+        "anthropic": "https://relay.example.com",
+        "chat": "https://relay.example.com/v1"
+      },
+      "calls_24h": 2,
+      "errors_24h": 1,
+      "id": "relay",
+      "keys": [
+        {
+          "env": "RELAY_KEY",
+          "hint": "sk-…6789",
+          "source": "dotenv"
+        },
+        {
+          "env": "RELAY_KEY_2",
+          "note": "backup",
+          "source": "unset"
+        }
+      ],
+      "last_error": "relay: upstream stream broke",
+      "last_fail": "2026-11-27T15:33:45.923+08:00",
+      "last_ok": "2026-11-27T15:33:45.923+08:00",
+      "models": 2,
+      "name": "Relay",
+      "out_per_s": 28.571428571428573,
+      "protocols": [
+        "chat",
+        "anthropic"
+      ],
+      "provider": "relay",
+      "serves": [
+        "chat",
+        "responses",
+        "anthropic"
+      ],
+      "title": "Relay",
+      "ttfb_ms": 300
+    },
+    {
+      "bases": {
+        "systemone": "https://ts.example.com"
+      },
+      "calls_24h": 0,
+      "errors_24h": 0,
+      "id": "ts",
+      "keys": [
+        {
+          "env": "TS_KEY",
+          "source": "unset"
+        }
+      ],
+      "models": 1,
+      "name": "ts",
+      "protocols": [
+        "systemone"
+      ],
+      "provider": "ts",
+      "serves": [
+        "systemone"
+      ],
+      "title": "ts"
+    },
+    {
+      "bases": {
+        "dreamina": "no-such-dreamina-cli"
+      },
+      "calls_24h": 0,
+      "cli_missing": true,
+      "errors_24h": 0,
+      "id": "dm",
+      "logo": "jimeng",
+      "models": 1,
+      "name": "dm",
+      "protocols": [
+        "dreamina"
+      ],
+      "provider": "dm",
+      "serves": [
+        "dreamina"
+      ],
+      "title": "dm"
+    }
+  ]
+}

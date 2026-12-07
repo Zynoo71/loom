@@ -1,0 +1,100 @@
+{
+  "apis": [
+    {
+      "method": "GET",
+      "path": "/v1/models"
+    },
+    {
+      "kinds": [
+        "text"
+      ],
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "protocol": "chat"
+    },
+    {
+      "kinds": [
+        "text"
+      ],
+      "method": "POST",
+      "path": "/v1/responses",
+      "protocol": "responses"
+    },
+    {
+      "kinds": [
+        "text"
+      ],
+      "method": "POST",
+      "path": "/v1/messages/count_tokens",
+      "protocol": "anthropic"
+    },
+    {
+      "kinds": [
+        "text"
+      ],
+      "method": "POST",
+      "path": "/v1/messages",
+      "protocol": "anthropic"
+    },
+    {
+      "kinds": [
+        "decision"
+      ],
+      "method": "POST",
+      "path": "/v1/systemone",
+      "protocol": "systemone"
+    },
+    {
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "method": "POST",
+      "path": "/mcp"
+    }
+  ],
+  "auth": false,
+  "base_url": "http://127.0.0.1:8488/v1",
+  "mcp_url": "http://127.0.0.1:8488/mcp",
+  "models": [
+    {
+      "apis": [
+        "/v1/models",
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages/count_tokens",
+        "/v1/messages"
+      ],
+      "id": "relay/flash",
+      "kind": "text"
+    },
+    {
+      "apis": [
+        "/v1/models",
+        "/v1/chat/completions",
+        "/v1/responses",
+        "/v1/messages/count_tokens",
+        "/v1/messages"
+      ],
+      "id": "relay/fast",
+      "kind": "text"
+    },
+    {
+      "apis": [
+        "/v1/models",
+        "/v1/systemone"
+      ],
+      "id": "ts/jev-1",
+      "kind": "decision"
+    },
+    {
+      "apis": [
+        "/mcp"
+      ],
+      "id": "dm/v",
+      "kind": "video"
+    }
+  ],
+  "name": "loom",
+  "version": "test"
+}

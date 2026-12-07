@@ -1,0 +1,21 @@
+# Build output
+/bin/
+/macos/.build/
+
+# Local environment files (upstream keys live here)
+.env
+.env.*
+!.env.example
+
+# Local configuration (your own upstream list and uploaded provider icons; the UI rewrites them). Template: providers.example.json
+/providers.json
+/icons/
+# What Loom kept of the coding agents' own settings before switching them (the Agents page)
+/agents.json
+/agent-backups/
+
+# Local data
+*.db
+*.db-wal
+*.db-shm
+*.log

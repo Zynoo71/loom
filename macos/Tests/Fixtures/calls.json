@@ -1,0 +1,59 @@
+{
+  "calls": [
+    {
+      "client": "Unknown",
+      "client_logo": "unknown",
+      "cost": 0,
+      "currency": "",
+      "error": "relay: upstream stream broke",
+      "from": "responses",
+      "id": 2,
+      "model": "quick",
+      "ms": 2000,
+      "priced": false,
+      "provider": "relay",
+      "status": 502,
+      "stream": false,
+      "time": "2026-11-27T15:33:45.923+08:00",
+      "to": "chat",
+      "ttfb_ms": 0,
+      "upstream_model": "flash-2",
+      "usage": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "in": 0,
+        "out": 0,
+        "reasoning": 0
+      }
+    },
+    {
+      "client": "Claude Code",
+      "client_logo": "claudecode",
+      "cost": 0.0004,
+      "currency": "CNY",
+      "from": "chat",
+      "id": 1,
+      "key_env": "RELAY_KEY",
+      "model": "relay/flash",
+      "ms": 1000,
+      "notice": "dropped:temperature",
+      "priced": true,
+      "provider": "relay",
+      "status": 200,
+      "stream": true,
+      "time": "2026-11-27T15:33:45.923+08:00",
+      "to": "chat",
+      "ttfb_ms": 300,
+      "upstream_model": "flash",
+      "usage": {
+        "cache_read": 50,
+        "cache_write": 10,
+        "in": 100,
+        "out": 20,
+        "reasoning": 0
+      },
+      "user_agent": "claude-cli/2.1.0 (external, cli)"
+    }
+  ],
+  "total": 2
+}
