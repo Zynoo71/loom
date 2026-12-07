@@ -84,18 +84,18 @@ strings:
 	if [ -z "$$files" ]; then files="$$(find macos/.build/stringsdata -name '*.stringsdata' 2>/dev/null)"; fi; \
 	xcrun xcstringstool sync macos/Sources/Localizable.xcstrings --stringsdata $$files
 
-# macOS: bin/Loom-<version>.dmg to give others: the app, /Applications to drag it onto, and how to open it the first
-# time (signed ad hoc, not notarized, so macOS stops it once).
+# macOS: bin/Loom-<version>.dmg with a styled drag-to-Applications Finder layout (via dmgbuild).
 DMG := bin/Loom-$(VERSION).dmg
 
 dmg: package
-	rm -rf bin/dmg $(DMG)
-	mkdir bin/dmg
-	cp -R $(APP) bin/dmg/
-	ln -s /Applications bin/dmg/Applications
-	cp packaging/macos/install.txt bin/dmg/安装说明.txt
-	diskutil image create from --volumeName Loom --format UDZO bin/dmg $(DMG) >/dev/null
-	rm -rf bin/dmg
+	rm -f $(DMG)
+	@if command -v dmgbuild >/dev/null 2>&1; then \
+		dmgbuild -s packaging/macos/dmg_settings.py -D app=$(APP) -D icon=$(APP)/Contents/Resources/Loom.icns "Loom" $(DMG); \
+	elif command -v uvx >/dev/null 2>&1; then \
+		uvx --from dmgbuild dmgbuild -s packaging/macos/dmg_settings.py -D app=$(APP) -D icon=$(APP)/Contents/Resources/Loom.icns "Loom" $(DMG); \
+	else \
+		python3 -m dmgbuild -s packaging/macos/dmg_settings.py -D app=$(APP) -D icon=$(APP)/Contents/Resources/Loom.icns "Loom" $(DMG); \
+	fi
 	@echo $(DMG)
 
 # macOS: bin/release/ with arm64 zip (in-app updates), dmg, SHA256SUMS.txt, and latest.json.

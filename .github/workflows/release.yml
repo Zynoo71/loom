@@ -37,6 +37,9 @@ jobs:
       - name: Run tests
         run: make test
 
+      - name: Install dmgbuild
+        run: python3 -m pip install --quiet dmgbuild
+
       - name: Package release assets
         env:
           REPO: ${{ github.repository }}

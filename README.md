@@ -100,8 +100,16 @@ Loom routes every request on your machine by `provider/model` through one local 
 
 Requires **macOS 26+** on **Apple Silicon**.
 
-1. Download `Loom-<version>.dmg` from [GitHub Releases](https://github.com/Zynoo71/loom/releases/latest) and drag **Loom.app** into `/Applications`.
-2. Loom is ad-hoc signed (not notarized), so macOS blocks the first launch: open **System Settings → Privacy & Security → Open Anyway**, or run once:
+**One-line install** (downloads the latest GitHub Release, verifies SHA-256, installs `Loom.app` + `loom` CLI, and avoids Gatekeeper quarantine):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Zynoo71/loom/main/scripts/install.sh | sh
+```
+
+**Or via DMG installer**:
+
+1. Download `Loom-<version>.dmg` from [GitHub Releases](https://github.com/Zynoo71/loom/releases/latest), open it, and drag **Loom** into **Applications**.
+2. Loom is ad-hoc signed (not notarized), so macOS prompts once on first launch: open **System Settings → Privacy & Security → Open Anyway**, or run once:
    ```sh
    xattr -dr com.apple.quarantine /Applications/Loom.app
    ```
@@ -110,7 +118,8 @@ Requires **macOS 26+** on **Apple Silicon**.
    mkdir -p ~/.local/bin
    ln -sf /Applications/Loom.app/Contents/Helpers/loom ~/.local/bin/loom
    ```
-4. **Automatic updates**: once installed in `/Applications`, Loom checks GitHub Releases automatically and updates in place from **Settings → Updates** (SHA-256 verified, no repeat Gatekeeper prompt).
+
+**Automatic updates**: once installed in `/Applications`, Loom checks GitHub Releases automatically and updates in place from **Settings → Updates** (SHA-256 verified, no repeat Gatekeeper prompt).
 
 > Loom runs in the menu bar (hide it in **Settings**, then run `loom open` anytime to bring back the window). Enable **Open at Login** in Settings or run `loom autostart on`.
 
