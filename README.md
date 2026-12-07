@@ -250,8 +250,10 @@ make dev        # isolated dev instance on 127.0.0.1:8489 with a throwaway datab
 
 ## Credits
 
+- [models.dev](https://models.dev) — model list pricing catalog and reasoning-effort metadata.
 - [Magpie](https://github.com/yetone/magpie) — inspired parts of Loom's design and feature implementations.
 - [LobeHub Icons](https://github.com/lobehub/lobe-icons) — provider and model logos (MIT; see [`internal/logos/LICENSE`](internal/logos/LICENSE)); all trademarks belong to their respective owners.
+- [Geist](https://vercel.com/font) — UI and monospace fonts bundled in the macOS app (SIL OFL 1.1).
 
 ## License
 
