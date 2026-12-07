@@ -38,7 +38,10 @@ jobs:
         run: make test
 
       - name: Install dmgbuild
-        run: python3 -m pip install --quiet dmgbuild
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/dmgbuild-venv"
+          "${RUNNER_TEMP}/dmgbuild-venv/bin/pip" install --quiet dmgbuild
+          echo "${RUNNER_TEMP}/dmgbuild-venv/bin" >> "$GITHUB_PATH"
 
       - name: Package release assets
         env:
