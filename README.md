@@ -15,6 +15,14 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Zynoo71/loom?style=flat-square&color=111113" alt="MIT License"></a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/screenshots/usage-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="doc/screenshots/usage-light.png">
+    <img src="doc/screenshots/usage-dark.png" width="880" alt="Loom Usage and Plan Quotas">
+  </picture>
+</p>
+
 ---
 
 Loom routes every request on your machine by `provider/model` through one local endpoint (`http://127.0.0.1:8488`), records usage and cost for every call, and puts live quotas, spend, and provider health in your menu bar and desktop widget.
@@ -42,6 +50,47 @@ Loom routes every request on your machine by `provider/model` through one local 
 - **No silent degradation** — untranslatable or silently-ignored fields fail fast with `400`, naming the exact field and why.
 - **The gateway never executes tools** — function tools are forwarded/translated as data; built-in tools only pass through to upstreams that support them natively.
 - **Loopback by default** — listens on `127.0.0.1:8488`; authentication activates once `LOOM_API_KEY` is set, and Loom refuses to bind a non-loopback address without one.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="doc/screenshots/calls-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="doc/screenshots/calls-light.png">
+        <img src="doc/screenshots/calls-dark.png" alt="Live Calls">
+      </picture>
+      <br><sub><b>Live Calls</b> — latency, TTFB, cache hit rate, and per-call cost</sub>
+    </td>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="doc/screenshots/providers-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="doc/screenshots/providers-light.png">
+        <img src="doc/screenshots/providers-dark.png" alt="Providers">
+      </picture>
+      <br><sub><b>Providers</b> — multi-key rotation, protocols, balances, and plans</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="doc/screenshots/agents-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="doc/screenshots/agents-light.png">
+        <img src="doc/screenshots/agents-dark.png" alt="Coding Agents">
+      </picture>
+      <br><sub><b>Coding Agents</b> — switch Claude Code, Codex, pi, Oh My Pi, and Grok</sub>
+    </td>
+    <td align="center" width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="doc/screenshots/panel-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="doc/screenshots/panel-light.png">
+        <img src="doc/screenshots/panel-dark.png" width="210" alt="Menu Bar Panel">
+      </picture>
+      <br><sub><b>Menu Bar Panel</b> — live quotas, balances, and today's spend at a glance</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
