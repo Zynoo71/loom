@@ -113,9 +113,9 @@ import SwiftUI
                     window.contentView = host
                     window.orderFront(nil)
                     try? await Task.sleep(for: drawingTime)
-                    let viewWithTitleBarAndToolbar = window.contentView!.superview ?? window.contentView!
-                    if let bitmap = viewWithTitleBarAndToolbar.bitmapImageRepForCachingDisplay(in: viewWithTitleBarAndToolbar.bounds) {
-                        viewWithTitleBarAndToolbar.cacheDisplay(in: viewWithTitleBarAndToolbar.bounds, to: bitmap)
+                    let contentView = window.contentView!
+                    if let bitmap = contentView.bitmapImageRepForCachingDisplay(in: contentView.bounds) {
+                        contentView.cacheDisplay(in: contentView.bounds, to: bitmap)
                         try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(tab.rawValue)-\(dark ? "dark" : "light").png"))
                     }
                     window.orderOut(nil)

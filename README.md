@@ -241,7 +241,8 @@ make dev        # isolated dev instance on 127.0.0.1:8489 with a throwaway datab
 
 ## Credits
 
-Provider and model logos come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT; see [`internal/logos/LICENSE`](internal/logos/LICENSE)); all trademarks belong to their respective owners.
+- [Magpie](https://github.com/yetone/magpie) — inspired parts of Loom's design and feature implementations.
+- [LobeHub Icons](https://github.com/lobehub/lobe-icons) — provider and model logos (MIT; see [`internal/logos/LICENSE`](internal/logos/LICENSE)); all trademarks belong to their respective owners.
 
 ## License
 
