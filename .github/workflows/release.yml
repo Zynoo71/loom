@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Dry-run version (builds assets without publishing a GitHub Release)"
+        required: false
+        default: "0.0.0-ci"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check macOS and Xcode toolchain
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          swift --version
+          go version
+
+      - name: Run tests
+        run: make test
+
+      - name: Package release assets
+        env:
+          REPO: ${{ github.repository }}
+          PUBLISH: "0"
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="${{ inputs.version || '0.0.0-ci' }}"
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          VERSION="${VERSION}" sh scripts/release.sh
+          codesign --verify --deep --strict bin/Loom.app
+
+      - name: Upload workflow artifacts (dry-run)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: loom-${{ env.VERSION }}
+          path: bin/release/*
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" bin/release/* --clobber
+          else
+            gh release create "$TAG" bin/release/* \
+              --title "Loom ${TAG}" \
+              --generate-notes
+          fi
