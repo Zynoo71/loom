@@ -251,22 +251,24 @@
       "systemone": "https://openrouter.ai/api"
     },
     "qwen": {
-      "anthropic": "https://dashscope.aliyuncs.com/apps/anthropic",
-      "chat": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      "responses": "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    },
-    "qwen-coding": {
-      "anthropic": "https://coding.dashscope.aliyuncs.com/apps/anthropic",
-      "chat": "https://coding.dashscope.aliyuncs.com/v1"
-    },
-    "qwen-coding-global": {
-      "anthropic": "https://coding-intl.dashscope.aliyuncs.com/apps/anthropic",
-      "chat": "https://coding-intl.dashscope.aliyuncs.com/v1"
+      "anthropic": "https://maas.qianwenaiapi.com/apps/anthropic",
+      "chat": "https://maas.qianwenaiapi.com/compatible-mode/v1",
+      "responses": "https://maas.qianwenaiapi.com/compatible-mode/v1"
     },
     "qwen-global": {
-      "anthropic": "https://dashscope-intl.aliyuncs.com/apps/anthropic",
-      "chat": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-      "responses": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+      "anthropic": "https://maas.qwencloudapi.com/apps/anthropic",
+      "chat": "https://maas.qwencloudapi.com/compatible-mode/v1",
+      "responses": "https://maas.qwencloudapi.com/compatible-mode/v1"
+    },
+    "qwen-plan": {
+      "anthropic": "https://token-plan.maas.qianwenaiapi.com/apps/anthropic",
+      "chat": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+      "responses": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"
+    },
+    "qwen-plan-global": {
+      "anthropic": "https://token-plan.maas.qwencloudapi.com/apps/anthropic",
+      "chat": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
+      "responses": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1"
     },
     "siliconflow": {
       "chat": "https://api.siliconflow.cn/v1",
@@ -346,12 +348,12 @@
           "preset": "qwen"
         },
         {
-          "label": "Coding Plan",
+          "label": "Token Plan",
           "models": [
             "qwen3.7-plus"
           ],
-          "name": "Qwen Coding Plan",
-          "preset": "qwen-coding"
+          "name": "Qwen Token Plan",
+          "preset": "qwen-plan"
         }
       ]
     },

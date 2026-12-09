@@ -2,33 +2,37 @@ package vendors
 
 import "github.com/Zynoo71/loom/internal/provider"
 
-// Qwen, on Alibaba Cloud Model Studio (DashScope), and its coding plan (see the package doc). The API keeps
-// conversations, but drops all of text (checked 2026-09-28).
+// Qwen, on Alibaba Cloud Model Studio (qianwenaiapi.com / qwencloudapi.com), and its Token Plan (see the package doc).
+// Both speak Chat, Responses and Anthropic; Responses keeps text.format and background, but silently drops prompt
+// (checked 2026-12-09 with real calls).
 type qwen struct{ openAICompatible }
 
 func init() {
+	rejects := []string{"prompt"}
 	register("qwen", qwen{}, map[string]provider.Preset{
 		"qwen": {
 			Bases: map[provider.Protocol]string{
-				provider.Chat:      "https://dashscope.aliyuncs.com/compatible-mode/v1",
-				provider.Responses: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-				provider.Anthropic: "https://dashscope.aliyuncs.com/apps/anthropic",
+				provider.Chat:      "https://maas.qianwenaiapi.com/compatible-mode/v1",
+				provider.Responses: "https://maas.qianwenaiapi.com/compatible-mode/v1",
+				provider.Anthropic: "https://maas.qianwenaiapi.com/apps/anthropic",
 			},
-			Rejects:    []string{"prompt", "background", "text.format"},
-			GlobalHost: "dashscope-intl.aliyuncs.com",
+			Rejects:    rejects,
+			GlobalHost: "maas.qwencloudapi.com",
 		},
-		"qwen-coding": {
+		"qwen-plan": {
 			Bases: map[provider.Protocol]string{
-				provider.Chat:      "https://coding.dashscope.aliyuncs.com/v1",
-				provider.Anthropic: "https://coding.dashscope.aliyuncs.com/apps/anthropic",
+				provider.Chat:      "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+				provider.Responses: "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+				provider.Anthropic: "https://token-plan.maas.qianwenaiapi.com/apps/anthropic",
 			},
-			GlobalHost: "coding-intl.dashscope.aliyuncs.com",
+			Rejects:    rejects,
+			GlobalHost: "token-plan.maas.qwencloudapi.com",
 			IsPlan:     true,
 		},
 	})
 	registerTile(Tile{Name: "Qwen", Group: Official, Logo: "qwen", Plans: []Plan{
 		{Preset: "qwen", Label: "API", Name: "Qwen"},
-		{Preset: "qwen-coding", Label: "Coding Plan", Name: "Qwen Coding Plan", Models: []string{"qwen3.7-plus"}},
+		{Preset: "qwen-plan", Label: "Token Plan", Name: "Qwen Token Plan", Models: []string{"qwen3.7-plus"}},
 	}})
 }
 

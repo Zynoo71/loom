@@ -33,12 +33,13 @@ func TestPresetRejects(t *testing.T) {
 	}
 	// Vendors that speak Responses natively get it from their preset, with what they would silently drop.
 	for preset, want := range map[string]string{
-		"deepseek": "previous_response_id,conversation,prompt,mcp_servers,container,output_config.format",
-		"moonshot": "previous_response_id,conversation,prompt",
-		"ollama":   "previous_response_id,conversation,prompt",
-		"qwen":     "prompt,background,text.format",
-		"xai":      "",
-		"ark":      "",
+		"deepseek":  "previous_response_id,conversation,prompt,mcp_servers,container,output_config.format",
+		"moonshot":  "previous_response_id,conversation,prompt",
+		"ollama":    "previous_response_id,conversation,prompt",
+		"qwen":      "prompt",
+		"qwen-plan": "prompt",
+		"xai":       "",
+		"ark":       "",
 	} {
 		p, _ := parse(t, `{"id": "p", "preset": "`+preset+`", "models": ["m"]}`).Provider("p")
 		if !p.Speaks(provider.Responses) || strings.Join(p.Rejects, ",") != want {
@@ -67,7 +68,7 @@ func TestGlobalPresets(t *testing.T) {
 		}
 	}
 	slices.Sort(globals)
-	if strings.Join(globals, ",") != "kimi-code,minimax,minimax-plan,moonshot,qwen,qwen-coding,siliconflow,zhipu,zhipu-coding" {
+	if strings.Join(globals, ",") != "kimi-code,minimax,minimax-plan,moonshot,qwen,qwen-plan,siliconflow,zhipu,zhipu-coding" {
 		t.Error(globals)
 	}
 	p, _ := parse(t, `{"id": "kc", "preset": "kimi-code-global", "models": ["kimi-for-coding"]}`).Provider("kc")

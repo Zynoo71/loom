@@ -42,7 +42,7 @@ Loom routes every request on your machine by `provider/model` through one local 
 ### Built-in Providers & Plans
 
 - **Official APIs**: DeepSeek, Kimi (Moonshot), Qwen, OpenAI, Anthropic, Gemini, xAI, Zhipu GLM, MiniMax, Volcengine Ark, Mistral, Azure, TypeSafe, Cloudflare Workers AI (with China & Global endpoints where applicable)
-- **Coding & Media Plans**: Kimi Code, GLM Coding Plan, Qwen Coding Plan, Ark Coding Plan & Agent Plan, MiniMax Token Plan
+- **Coding & Media Plans**: Kimi Code, GLM Coding Plan, Qwen Token Plan, Ark Coding Plan & Agent Plan, MiniMax Token Plan
 - **Relays & Local**: OpenRouter, SiliconFlow, Groq, Ollama, Dreamina CLI (`dreamina` / `jimeng-novel`), plus any custom OpenAI- or Anthropic-compatible relay
 
 ### Design Principles
