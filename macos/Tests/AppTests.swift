@@ -565,7 +565,7 @@ private struct PanelSlotHarnessView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(id).font(.callout.weight(.semibold))
                     if id == "antigravity" {
-                        TodaySpend(spend: spend, isExpanded: model.isModelsExpanded)
+                        PeriodSpend(spend: spend, isExpanded: model.isModelsExpanded)
                     }
                 }
                 .padding(10)
@@ -676,7 +676,7 @@ extension SharedAppStateTests {
         let initialHeight = model.measuredHeight
         #expect(initialHeight > 100)
 
-        // 1. Expand TodaySpend ("今天 · 4 个模型") -> smooth intermediate heights AND strictly monotonic window resizes (0 jitter reversals).
+        // 1. Expand PeriodSpend ("今天 · 4 个模型") -> smooth intermediate heights AND strictly monotonic window resizes (0 jitter reversals).
         resizedFrames.removeAll()
         withAnimation(Panel.disclosureSpring) { model.isModelsExpanded = true }
         let expandSamples = sampleHeights()
@@ -686,7 +686,7 @@ extension SharedAppStateTests {
         let expandReversals = zip(resizedFrames, resizedFrames.dropFirst()).filter { $1.height < $0.height }.count
         #expect(expandReversals == 0 && resizedFrames.allSatisfy { $0.maxY == pinnedTopY })
 
-        // 2. Collapse TodaySpend -> smooth intermediate heights AND strictly monotonic window shrink (0 jitter reversals).
+        // 2. Collapse PeriodSpend -> smooth intermediate heights AND strictly monotonic window shrink (0 jitter reversals).
         resizedFrames.removeAll()
         withAnimation(Panel.disclosureSpring) { model.isModelsExpanded = false }
         let collapseSamples = sampleHeights()
@@ -1072,5 +1072,72 @@ extension SharedAppStateTests {
         #expect(thresholdModel.disappearCount == 0 && thresholdModel.appearCount == 1)
         let shrinkReversals = zip(glassHeights, glassHeights.dropFirst()).filter { $1 > $0 }.count
         #expect(shrinkReversals == 0)
+    }
+
+    @Test @MainActor func panelCapsModelsCardToThreeVisibleProvidersWithInnerScroll() throws {
+        let savedError = Store.shared.error
+        let savedLimits = Store.shared.limits
+        let savedBalances = Store.shared.balances
+        let savedUsage = Store.shared.usage
+        let savedPeriod = Store.shared.usagePeriod
+        let savedAgents = Store.shared.agentsShown
+        let savedProviders = Catalog.shared.providers
+        defer {
+            Store.shared.error = savedError
+            Store.shared.limits = savedLimits
+            Store.shared.balances = savedBalances
+            Store.shared.usagePeriod = savedPeriod
+            Store.shared.usage = savedUsage
+            Store.shared.agentsShown = savedAgents
+            Catalog.shared.remember(savedProviders)
+        }
+
+        Store.shared.error = nil
+        Store.shared.limits = []
+        Store.shared.balances = []
+        Store.shared.agentsShown = []
+        Store.shared.usagePeriod = .month
+
+        func measurePanelHeight(providerIDs: [String]) throws -> CGFloat {
+            Catalog.shared.remember(providerIDs.map { Provider(knownOnlyByID: $0) })
+            let providerJSON = providerIDs.map { id in
+                #"{"name": "\#(id)", "calls": 10, "errors": 0, "in": 50000, "out": 15000, "cost": {"USD": 2.5}}"#
+            }.joined(separator: ",")
+            Store.shared.usage = try JSONDecoder().decode(UsageReport.self, from: Data("""
+            {
+              "period": "30d",
+              "since": "2026-11-09T00:00:00Z",
+              "bucket": "day",
+              "totals": {"calls": \(providerIDs.count * 10), "errors": 0, "in": 100000, "out": 30000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 15.0}},
+              "models": [],
+              "providers": [\(providerJSON)],
+              "series": []
+            }
+            """.utf8))
+            let host = NSHostingView(rootView: Panel(maxCardsHeight: 680, refreshOnOpen: false).environment(Store.shared).fixedSize())
+            host.safeAreaRegions = []
+            return ceil(host.fittingSize.height)
+        }
+
+        let twoProvidersHeight = try measurePanelHeight(providerIDs: ["deepseek", "openai"])
+        let threeProvidersHeight = try measurePanelHeight(providerIDs: ["deepseek", "openai", "anthropic"])
+        let sevenProvidersHeight = try measurePanelHeight(providerIDs: ["deepseek", "openai", "anthropic", "gemini", "xai", "qwen", "siliconflow"])
+
+        #expect(threeProvidersHeight > twoProvidersHeight + 25)
+        #expect(abs(sevenProvidersHeight - threeProvidersHeight) <= 1)
+    }
+
+    @Test @MainActor func windowLineKeepsUrgentCountdownVisibleAndHidesNormalResetOffHover() {
+        let now = Date(timeIntervalSince1970: 1_796_742_000)
+        let urgentWindow = LimitWindow(minutes: 10080, monthly: false, used: 75, resets_at: now.addingTimeInterval(3 * 86_400).ISO8601Format(), group: "Gemini")
+        let urgentStatus = WindowLine.statusText(window: urgentWindow, now: now)
+        #expect(urgentStatus.urgent && !urgentStatus.text.isEmpty)
+        #expect(WindowLine.showsStatusText(isHovering: false, status: urgentStatus))
+
+        let normalWindow = LimitWindow(minutes: 10080, monthly: false, used: 20, resets_at: now.addingTimeInterval(3 * 86_400).ISO8601Format(), group: "Gemini")
+        let normalStatus = WindowLine.statusText(window: normalWindow, now: now)
+        #expect(!normalStatus.urgent && !normalStatus.text.isEmpty)
+        #expect(WindowLine.showsStatusText(isHovering: true, status: normalStatus))
+        #expect(!WindowLine.showsStatusText(isHovering: false, status: normalStatus))
     }
 }

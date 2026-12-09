@@ -183,7 +183,7 @@ struct Panel: View {
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { noticesHeight = $0 }
             }
             if showsCards {
-                totalsCard(L("Today"), store.usage)
+                totalsCard(store.usagePeriod, store.usage)
                 FittingCardsViewport(
                     maxHeight: hasNotices ? max(Self.minCardsHeightBesideNotices, maxHeight - noticesHeight - Self.sectionSpacing) : maxHeight,
                     horizontalInset: 16,
@@ -194,6 +194,7 @@ struct Panel: View {
                         state: cardsState,
                         size: .detailed,
                         tracksDesktopCardFrames: false,
+                        maxVisibleVendors: 3,
                         totals: $currentTotals,
                         isDraggingAnyCard: $isDraggingAnyCard,
                         onOpenProviders: { open(.providers) },
@@ -374,7 +375,7 @@ struct Panel: View {
         return activeItems
     }
 
-    struct Day {
+    struct PeriodTotals {
         var calls = 0
         var tokens = Tokens()
         var cost: [String: Double] = [:]
@@ -394,21 +395,28 @@ struct Panel: View {
         }
     }
 
-    private func totalsCard(_ label: String, _ report: UsageReport?) -> some View {
-        let loom = Day(calls: report?.totals.calls ?? 0, tokens: report?.totals.tokens ?? Tokens(), cost: report?.totals.cost ?? [:])
-        let own = (report?.direct ?? []).reduce(into: Day()) { day, group in
+    private func totalsCard(_ period: UsagePeriod, _ report: UsageReport?) -> some View {
+        let loom = PeriodTotals(calls: report?.totals.calls ?? 0, tokens: report?.totals.tokens ?? Tokens(), cost: report?.totals.cost ?? [:])
+        let own = (report?.direct ?? []).reduce(into: PeriodTotals()) { day, group in
             day.calls += group.calls
             day.tokens = day.tokens + group.tokens
             for (currency, amount) in group.cost ?? [:] { day.cost[currency, default: 0] += amount }
         }
-        var all = Day(calls: loom.calls + own.calls, tokens: loom.tokens + own.tokens, cost: loom.cost)
+        var all = PeriodTotals(calls: loom.calls + own.calls, tokens: loom.tokens + own.tokens, cost: loom.cost)
         for (currency, amount) in own.cost { all.cost[currency, default: 0] += amount }
         let breakdown = L("\(all.tokens.kinds)\n\nThrough Loom: \(loom.line)\nDirect, the agents to their own services: \(own.line)")
+        let costLine = all.costLine
         return VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text(label).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                PanelPeriodCycleButton(period: period, font: .callout.weight(.medium)) {
+                    store.cycleUsagePeriod()
+                }
                 Spacer(minLength: 8)
-                Text(all.costLine).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
+                Text(costLine)
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .rolls(costLine)
             }
             .padding(.horizontal, 4)
             .help(breakdown)
@@ -458,6 +466,93 @@ struct PanelHairline: View {
     }
 }
 
+struct PanelPeriodCycleButton: View {
+    let period: UsagePeriod
+    let font: Font
+    var compact = false
+    var trackHeaderControlID: String? = nil
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var motionAllowed: Bool { Store.shared.motion && !reduceMotion }
+
+    var body: some View {
+        let hPad: CGFloat = compact ? 5 : 6
+        let vPad: CGFloat = compact ? 2 : 2.5
+        let radius: CGFloat = compact ? 5 : 5.5
+        let label = period.label
+
+        Button {
+            if motionAllowed {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                    action()
+                }
+            } else {
+                action()
+            }
+        } label: {
+            Text(label)
+                .font(font)
+                .foregroundStyle(isHovering ? .primary : .secondary)
+                .lineLimit(1)
+                .fixedSize()
+                .contentTransition(.numericText())
+                .animation(motionAllowed ? .spring(response: 0.24, dampingFraction: 0.88) : nil, value: label)
+                .padding(.horizontal, hPad)
+                .padding(.vertical, vPad)
+                .background {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(isHovering ? Ink.hover : .clear)
+                }
+                .contentShape(.rect)
+                .padding(.horizontal, -hPad)
+                .padding(.vertical, -vPad)
+        }
+        .buttonStyle(PeriodCyclePressStyle(motionAllowed: motionAllowed))
+        .onHover { inside in
+            if motionAllowed {
+                withAnimation(.easeOut(duration: 0.12)) { isHovering = inside }
+            } else {
+                isHovering = inside
+            }
+        }
+        .help(L("Click to switch period"))
+        .modifier(TrackedHeaderControlModifier(id: trackHeaderControlID, hitPadding: CGSize(width: hPad, height: vPad)))
+    }
+}
+
+private struct PeriodCyclePressStyle: ButtonStyle {
+    let motionAllowed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(motionAllowed && configuration.isPressed ? 0.96 : 1)
+            .animation(motionAllowed ? .easeOut(duration: 0.1) : nil, value: configuration.isPressed)
+    }
+}
+
+struct TrackedHeaderControlModifier: ViewModifier {
+    let id: String?
+    let hitPadding: CGSize
+
+    func body(content: Content) -> some View {
+        if let id {
+            content
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                    let expanded = frame.insetBy(dx: -hitPadding.width, dy: -hitPadding.height)
+                    DesktopWidgetController.shared.setHeaderControlFrame(expanded, for: id)
+                }
+                .onDisappear {
+                    DesktopWidgetController.shared.clearHeaderControlFrame(for: id)
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct PlanHead<Trailing: View>: View {
     let title: String
     let logo: String?
@@ -487,7 +582,7 @@ struct PlanHead<Trailing: View>: View {
     }
 }
 
-struct TodaySpend: View {
+struct PeriodSpend: View {
     let spend: Spend?
     var isExpanded: Bool = false
     var onToggle: (() -> Void)? = nil
@@ -500,13 +595,14 @@ struct TodaySpend: View {
     var body: some View {
         if let spend {
             let models = spend.models
-            let summaryLine = Panel.Day(calls: spend.group.calls, tokens: spend.group.tokens, cost: spend.group.cost ?? [:]).line
+            let summaryLine = Panel.PeriodTotals(calls: spend.group.calls, tokens: spend.group.tokens, cost: spend.group.cost ?? [:]).line
 
+            let periodLabel = Store.shared.usagePeriod.label
             if models.count <= 1 {
                 // The only model's figures are the total's: one row says both, not the same numbers on two lines.
                 HStack(spacing: 6) {
                     HStack(spacing: 4) {
-                        Text(L("Today")).foregroundStyle(.secondary).fixedSize()
+                        Text(periodLabel).foregroundStyle(.secondary).fixedSize()
                         if let only = models.first {
                             Text("·").foregroundStyle(.tertiary)
                             Text(bareModel(only.name, provider: only.provider))
@@ -535,7 +631,7 @@ struct TodaySpend: View {
                                 .foregroundStyle(isHoveringToggle ? .secondary : .tertiary)
                                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                                 .frame(width: 10)
-                            Text(L("Today")).foregroundStyle(.secondary).fixedSize()
+                            Text(periodLabel).foregroundStyle(.secondary).fixedSize()
                             Text("·").foregroundStyle(.tertiary)
                             Text(L("\(models.count) models"))
                                 .foregroundStyle(.secondary)
@@ -634,13 +730,17 @@ struct WindowLine: View {
         return (L("Resets in \(left)"), false)
     }
 
+    static func showsStatusText(isHovering: Bool, status: (text: String, urgent: Bool)) -> Bool {
+        (isHovering || status.urgent) && !status.text.isEmpty
+    }
+
     var body: some View {
         let resetsAt = parseTime(window.resets_at)
         let hasStartedOver = resetsAt.map { $0 <= .now } ?? false
         let used = hasStartedOver ? 0 : min(100, max(0, window.used))
         let pace = hasStartedOver ? nil : Pace(window)
         let status = Self.statusText(window: window)
-        let showsResetCountdown = (isHoveringRow || status.urgent) && !status.text.isEmpty
+        let showsResetCountdown = Self.showsStatusText(isHovering: isHoveringRow, status: status)
 
         HStack(spacing: 8) {
             Text(windowName(window))
@@ -649,6 +749,7 @@ struct WindowLine: View {
                 .lineLimit(1)
                 .frame(width: Self.nameColumnWidthPoints, alignment: .leading)
             UsageGauge(usedPercent: used, evenPacePercent: pace?.expected)
+                .frame(minWidth: 56)
                 .padding(.vertical, 5)
                 .help(help(resetsAt: resetsAt, pace))
             Text(used > 0 && used < 0.5 ? "<1%" : "\(Int(used.rounded()))%")
@@ -662,7 +763,8 @@ struct WindowLine: View {
                     .font(.caption)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(0.85)
+                    .layoutPriority(1)
                     .foregroundStyle(status.urgent ? Ink.warn : .secondary)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }

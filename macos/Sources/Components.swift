@@ -59,7 +59,7 @@ struct Tag: View {
 
 extension View {
     func rolls<V: Equatable>(_ value: V) -> some View {
-        contentTransition(.numericText()).animation(.smooth(duration: 0.5), value: value)
+        modifier(RollingFigure(value: value))
     }
 
     func card(padding: CGFloat = 0) -> some View {
@@ -923,5 +923,17 @@ struct BehindWindowBlur: NSViewRepresentable {
         effectView.blendingMode = blendingMode
         effectView.state = .followsWindowActiveState
         effectView.alphaValue = alpha
+    }
+}
+
+private struct RollingFigure<V: Equatable>: ViewModifier {
+    let value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let motionAllowed = Store.shared.motion && !reduceMotion
+        content
+            .contentTransition(.numericText())
+            .animation(motionAllowed ? .smooth(duration: 0.5) : nil, value: value)
     }
 }

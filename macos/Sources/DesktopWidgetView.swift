@@ -10,7 +10,7 @@ func desktopWidgetVendorFigures(_ vendor: DesktopWidgetVendorRow, size: DesktopW
     if size == .standard || balance != nil {
         spend = hasCost ? desktopWidgetCost(vendor.cost) : "\(compact(vendor.tokens.total)) tok"
     } else {
-        spend = Panel.Day(calls: vendor.calls, tokens: vendor.tokens, cost: vendor.cost).line
+        spend = Panel.PeriodTotals(calls: vendor.calls, tokens: vendor.tokens, cost: vendor.cost).line
     }
     return (spend, balance)
 }
@@ -203,6 +203,7 @@ struct WidgetCardsSection: View {
     @Bindable var state: WidgetCardsState
     let size: DesktopWidgetSize
     let tracksDesktopCardFrames: Bool
+    var maxVisibleVendors: Int? = nil
     @Binding var totals: DesktopWidgetTotals
     @Binding var isDraggingAnyCard: Bool
     let onOpenProviders: () -> Void
@@ -222,6 +223,7 @@ struct WidgetCardsSection: View {
 
     private struct DataSyncKey: Equatable {
         let updatedAt: Date
+        let usagePeriod: UsagePeriod
         let limits: [Limit]
         let balances: [Limit]
         let usage: UsageReport?
@@ -237,6 +239,7 @@ struct WidgetCardsSection: View {
     private var dataSyncKey: DataSyncKey {
         DataSyncKey(
             updatedAt: controller.updatedAt,
+            usagePeriod: store.usagePeriod,
             limits: store.limits,
             balances: store.balances,
             usage: store.usage,
@@ -406,7 +409,10 @@ struct WidgetCardsSection: View {
                             .padding(.bottom, -1)
                         }
 
-                        VStack(alignment: .leading, spacing: 0) {
+                        let vendorVerticalPadding: CGFloat = isDetailed ? 5 : 4
+                        let vendorHorizontalPadding: CGFloat = isDetailed ? 5 : 4
+                        let vendorCornerRadius: CGFloat = isDetailed ? 11 : 10
+                        let vendorRows = VStack(alignment: .leading, spacing: 0) {
                             ForEach(state.visibleVendors) { vendor in
                                 let isCardExiting = state.exitingIDs.contains(vendor.id) && !isVendorSectionExiting
                                 DesktopWidgetVendorCard(
@@ -424,9 +430,32 @@ struct WidgetCardsSection: View {
                                 .zIndex(state.vendorReordering.isLifted(vendor) ? 1 : 0)
                             }
                         }
-                        .padding(.horizontal, isDetailed ? 5 : 4)
-                        .padding(.vertical, isDetailed ? 5 : 4)
-                        .widgetGlassCard(cornerRadius: isDetailed ? 11 : 10)
+
+                        Group {
+                            if let maxVisibleVendors {
+                                let rowHeight = isDetailed
+                                    ? DesktopWidgetVendorCard.detailedCollapsedRowHeight
+                                    : DesktopWidgetVendorCard.standardCollapsedRowHeight
+                                let cappedVendorsHeight = CGFloat(maxVisibleVendors) * rowHeight + vendorVerticalPadding * 2
+                                let showsEveryVendor = state.vendorReordering.isLifting || !state.expandedVendorIDs.isEmpty
+                                FittingCardsViewport(
+                                    maxHeight: showsEveryVendor ? .infinity : cappedVendorsHeight,
+                                    horizontalInset: 0,
+                                    topInset: 0,
+                                    isDragging: state.vendorReordering.isLifting
+                                ) {
+                                    vendorRows
+                                        .padding(.horizontal, vendorHorizontalPadding)
+                                        .padding(.vertical, vendorVerticalPadding)
+                                }
+                                .clipShape(.rect(cornerRadius: vendorCornerRadius))
+                            } else {
+                                vendorRows
+                                    .padding(.horizontal, vendorHorizontalPadding)
+                                    .padding(.vertical, vendorVerticalPadding)
+                            }
+                        }
+                        .widgetGlassCard(cornerRadius: vendorCornerRadius)
                         .padding(.top, (!isDetailed && state.visibleAgents.isEmpty) ? 0 : cardGap)
                     }
                     .panelCardSlot(isExiting: isVendorSectionExiting)
@@ -442,8 +471,11 @@ struct WidgetCardsSection: View {
             isDraggingAnyCard = isNowDragging
             if !isNowDragging { syncSnapshot(animated: false) }
         }
-        .onChange(of: dataSyncKey) { _, _ in
-            if !dragging { syncSnapshot(animated: false) }
+        .onChange(of: dataSyncKey) { oldKey, newKey in
+            guard !dragging else { return }
+            let periodChanged = oldKey.usagePeriod != newKey.usagePeriod
+                || (oldKey.usage != nil && newKey.usage != nil && oldKey.usage?.period != newKey.usage?.period)
+            syncSnapshot(animated: periodChanged && isMotionAllowed)
         }
         .onChange(of: configSyncKey) { oldKey, newKey in
             if oldKey.source != newKey.source || !dragging {
@@ -542,6 +574,7 @@ private struct DesktopWidgetHeader: View {
     let onOpenLoom: (Tab?) -> Void
 
     private var controller: DesktopWidgetController { DesktopWidgetController.shared }
+    private var store: Store { Store.shared }
     @State private var refreshIconTurns = 0
 
     var body: some View {
@@ -580,16 +613,22 @@ private struct DesktopWidgetHeader: View {
                     .animation(.easeOut(duration: 0.14), value: showsActions)
 
                     if showsTotals {
+                        let costLine = Panel.PeriodTotals(calls: totals.calls, tokens: totals.tokens, cost: totals.cost).costLine
                         VStack(spacing: 8) {
                             HStack(spacing: 8) {
-                                Text(L("Today"))
-                                    .font(.callout.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                PanelPeriodCycleButton(
+                                    period: store.usagePeriod,
+                                    font: .callout.weight(.medium),
+                                    trackHeaderControlID: "period-detailed"
+                                ) {
+                                    store.cycleUsagePeriod()
+                                }
                                 Spacer(minLength: 8)
-                                Text(Panel.Day(calls: totals.calls, tokens: totals.tokens, cost: totals.cost).costLine)
+                                Text(costLine)
                                     .font(.callout.weight(.semibold))
                                     .monospacedDigit()
                                     .lineLimit(1)
+                                    .rolls(costLine)
                             }
                             .padding(.horizontal, 4)
                             .help(desktopWidgetTotalsHelp(totals))
@@ -598,23 +637,30 @@ private struct DesktopWidgetHeader: View {
                     }
                 }
             } else {
+                let compactTotalsText = desktopWidgetHeaderTotalsText(totals)
                 HStack(spacing: 7) {
                     HStack(spacing: 5) {
                         BrandMark(size: 21)
                         LoomWordmark(scale: 0.96)
                     }
-                    Text(L("Today"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                    PanelPeriodCycleButton(
+                        period: store.usagePeriod,
+                        font: .system(size: 11, weight: .medium),
+                        compact: true,
+                        trackHeaderControlID: "period-standard"
+                    ) {
+                        store.cycleUsagePeriod()
+                    }
 
                     Spacer(minLength: 4)
 
                     if showsTotals {
-                        Text(desktopWidgetHeaderTotalsText(totals))
+                        Text(compactTotalsText)
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(totals.calls > 0 ? .primary : .tertiary)
                             .monospacedDigit()
                             .lineLimit(1)
+                            .rolls(compactTotalsText)
                             .help(desktopWidgetTotalsHelp(totals))
                     }
 
@@ -680,6 +726,7 @@ private struct DesktopWidgetCircleIconButton: View {
         .buttonStyle(.plain)
         .opacity(prominent ? 1.0 : 0.65)
         .help(tip)
+        .modifier(TrackedHeaderControlModifier(id: "icon-" + symbol, hitPadding: .zero))
     }
 }
 
@@ -788,7 +835,7 @@ private struct DesktopWidgetAgentCard: View {
             }
             if let spend = agent.spend {
                 PanelHairline()
-                TodaySpend(spend: spend, isExpanded: isModelsExpanded, onToggle: onToggleModels)
+                PeriodSpend(spend: spend, isExpanded: isModelsExpanded, onToggle: onToggleModels)
             }
         }
         .padding(.horizontal, 12)
@@ -915,6 +962,9 @@ private struct DesktopWidgetMiniGaugeCell: View {
 }
 
 private struct DesktopWidgetVendorCard: View {
+    static let detailedCollapsedRowHeight: CGFloat = 34
+    static let standardCollapsedRowHeight: CGFloat = 28
+
     let vendor: DesktopWidgetVendorRow
     let size: DesktopWidgetSize
     let reservesChevronSlot: Bool
@@ -1049,6 +1099,7 @@ private struct DesktopWidgetVendorCard: View {
                     .foregroundStyle(.tertiary)
             }
         }
+        .frame(minHeight: 22)
     }
 
     private func balanceBadge(_ text: String) -> some View {
@@ -1348,19 +1399,20 @@ struct DesktopWidgetSettingsSection: View {
 
     var body: some View {
         let _ = L10n.shared.language
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 0) {
                 enabledRow
                 Group {
                     placementRow
-                    opacityRow
                     sizeRow
+                    opacityRow
                 }
                 .opacity(config.enabled ? 1 : 0.45)
                 .disabled(!config.enabled)
             }
-            .padding(.vertical, 4)
-            .card()
+
+            RowDivider()
+                .padding(.horizontal, 2)
 
             VStack(spacing: 0) {
                 sourceRow
@@ -1371,8 +1423,6 @@ struct DesktopWidgetSettingsSection: View {
                     managedVendorsBlock
                 }
             }
-            .padding(.vertical, 4)
-            .card()
         }
         .task {
             await loadChoicesCatalog()
@@ -1391,7 +1441,7 @@ struct DesktopWidgetSettingsSection: View {
     private var placementRow: some View {
         let options: [(DesktopWidgetLevel, String)] = DesktopWidgetLevel.allCases.map { ($0, $0.label) }
         return widgetSettingRow(title: L("Placement")) {
-            Seg(
+            InlineChoiceSelector(
                 options: options,
                 value: Binding(get: { config.placement }, set: { config.placement = $0 })
             )
@@ -1419,7 +1469,7 @@ struct DesktopWidgetSettingsSection: View {
     private var sizeRow: some View {
         let options: [(DesktopWidgetSize, String)] = DesktopWidgetSize.allCases.map { ($0, $0.label) }
         return widgetSettingRow(title: L("Style")) {
-            Seg(
+            InlineChoiceSelector(
                 options: options,
                 value: Binding(get: { config.size }, set: { config.size = $0 })
             )
@@ -1429,7 +1479,7 @@ struct DesktopWidgetSettingsSection: View {
     private var sourceRow: some View {
         let options: [(DesktopWidgetSource, String)] = DesktopWidgetSource.allCases.map { ($0, $0.label) }
         return widgetSettingRow(title: L("Content")) {
-            Seg(
+            InlineChoiceSelector(
                 options: options,
                 value: Binding(get: { config.source }, set: { config.source = $0 })
             )
@@ -1515,7 +1565,7 @@ struct DesktopWidgetSettingsSection: View {
             Spacer(minLength: 10)
             control()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 2)
         .padding(.vertical, 7.5)
     }
 
@@ -1527,6 +1577,58 @@ struct DesktopWidgetSettingsSection: View {
         }
         limits = Store.shared.limits
         balances = Store.shared.balances
+    }
+}
+
+private struct InlineChoiceSelector<V: Hashable>: View {
+    let options: [(V, String)]
+    @Binding var value: V
+
+    @State private var hoveredValue: V?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var motionAllowed: Bool { Store.shared.motion && !reduceMotion }
+
+    var body: some View {
+        let inactiveOpacity = colorScheme == .dark ? 0.36 : 0.34
+        let hoverOpacity = colorScheme == .dark ? 0.68 : 0.62
+
+        HStack(spacing: 14) {
+            ForEach(options, id: \.0) { option, label in
+                let isActive = option == value
+                let isHovered = isEnabled && hoveredValue == option
+                let targetOpacity = isActive ? 1.0 : (isHovered ? hoverOpacity : inactiveOpacity)
+
+                Button {
+                    guard option != value else { return }
+                    value = option
+                } label: {
+                    Text(label)
+                        .font(.ui(0.885, .medium))
+                        .foregroundStyle(Ink.fg)
+                        .opacity(targetOpacity)
+                        .padding(.vertical, 3)
+                        .contentShape(.rect)
+                        .animation(motionAllowed ? .easeInOut(duration: 0.28) : nil, value: isActive)
+                        .animation(motionAllowed ? .easeOut(duration: 0.14) : nil, value: isHovered)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+                .onHover { inside in
+                    if inside {
+                        hoveredValue = option
+                    } else if hoveredValue == option {
+                        hoveredValue = nil
+                    }
+                }
+            }
+        }
+        .fixedSize()
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled { hoveredValue = nil }
+        }
     }
 }
 
@@ -1647,7 +1749,7 @@ private struct DesktopWidgetManagedListSection: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 2)
         .padding(.vertical, 7.5)
     }
 }

@@ -403,7 +403,11 @@ extension SharedAppStateTests {
     @Test @MainActor func desktopWidgetWindowDragsFromHeaderAndLeavesCardAreaForReordering() throws {
         let controller = DesktopWidgetController.shared
         controller.clearAllCardFrames()
-        defer { controller.clearAllCardFrames() }
+        controller.clearAllHeaderControlFrames()
+        defer {
+            controller.clearAllCardFrames()
+            controller.clearAllHeaderControlFrames()
+        }
 
         let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
         let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 320))
@@ -545,5 +549,122 @@ extension SharedAppStateTests {
         let restoredStandardGlass = controller.currentGlassFrameInCanvas
         #expect(abs(restoredStandardGlass.width - DesktopWidgetSize.standard.width) <= 1)
         #expect(abs(restoredStandardGlass.height - standardGlass.height) <= 2)
+    }
+
+    @Test @MainActor func storeCyclesUsagePeriodsTodayWeekMonthAndUsesCachedReports() throws {
+        let store = Store.shared
+        let savedPeriod = store.usagePeriod
+        let savedUsage = store.usage
+        defer {
+            store.usagePeriod = savedPeriod
+            store.setUsage(nil, for: .today)
+            store.setUsage(nil, for: .week)
+            store.setUsage(nil, for: .month)
+            store.usage = savedUsage
+        }
+
+        func report(period: String, cost: Double) throws -> UsageReport {
+            try JSONDecoder().decode(UsageReport.self, from: Data("""
+            {
+              "period": "\(period)",
+              "since": "2026-12-08T00:00:00Z",
+              "bucket": "day",
+              "totals": {"calls": 10, "errors": 0, "in": 1000, "out": 500, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": \(cost)}},
+              "models": [],
+              "providers": [],
+              "series": []
+            }
+            """.utf8))
+        }
+
+        let todayReport = try report(period: "today", cost: 12.5)
+        let weekReport = try report(period: "7d", cost: 88.25)
+        let monthReport = try report(period: "30d", cost: 340.0)
+
+        store.usagePeriod = .today
+        store.setUsage(todayReport, for: .today)
+        store.setUsage(weekReport, for: .week)
+        store.setUsage(monthReport, for: .month)
+
+        #expect(store.usagePeriod == .today)
+        #expect(store.usage?.period == "today")
+
+        store.cycleUsagePeriod(fetch: false)
+        #expect(store.usagePeriod == .week)
+        #expect(store.usage?.period == "7d")
+        #expect(store.usage?.totals.cost?["USD"] == 88.25)
+
+        store.cycleUsagePeriod(fetch: false)
+        #expect(store.usagePeriod == .month)
+        #expect(store.usage?.period == "30d")
+        #expect(store.usage?.totals.cost?["USD"] == 340.0)
+
+        store.cycleUsagePeriod(fetch: false)
+        #expect(store.usagePeriod == .today)
+        #expect(store.usage?.period == "today")
+        #expect(store.usage?.totals.cost?["USD"] == 12.5)
+
+        store.setUsage(nil, for: .week)
+        store.cycleUsagePeriod(fetch: false)
+        #expect(store.usagePeriod == .today)
+        #expect(store.usage?.period == "today")
+        store.setUsage(weekReport, for: .week)
+        #expect(store.usagePeriod == .week)
+        #expect(store.usage?.period == "7d")
+    }
+
+    @Test @MainActor func desktopWidgetHeaderControlAreaBlocksWindowDrag() throws {
+        let controller = DesktopWidgetController.shared
+        controller.clearAllCardFrames()
+        controller.clearAllHeaderControlFrames()
+        defer { controller.clearAllCardFrames() }
+
+        let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
+        let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 320))
+        let host = NSHostingView(rootView: Color.clear.frame(width: 292, height: 320))
+        host.frame = NSRect(x: 0, y: 0, width: 292, height: 320)
+        container.addSubview(host)
+
+        let glass = NSGlassEffectView(frame: NSRect(x: 28, y: 20, width: 292, height: 320))
+        glass.contentView = container
+        canvas.addSubview(glass)
+        canvas.glassView = glass
+
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let startOrigin = NSPoint(x: round(screen.minX + 200), y: round(screen.maxY - 120 - 1016 + 20))
+        let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(origin: startOrigin, size: canvas.frame.size))
+        widgetWindow.contentView = canvas
+        widgetWindow.glassView = glass
+        widgetWindow.hostView = host
+        widgetWindow.orderFrontRegardless()
+        defer { widgetWindow.orderOut(nil) }
+
+        controller.setHeaderControlFrame(CGRect(x: 16, y: 40, width: 48, height: 22), for: "period-detailed")
+
+        func mouse(_ type: NSEvent.EventType, windowPoint: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type,
+                location: windowPoint,
+                modifierFlags: [],
+                timestamp: 1,
+                windowNumber: widgetWindow.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            ))
+        }
+
+        let periodButtonPoint = NSPoint(x: 28 + 30, y: 1016 - (20 + 50))
+        widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: periodButtonPoint))
+        widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: periodButtonPoint.x + 30, y: periodButtonPoint.y - 20)))
+        widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: periodButtonPoint))
+
+        #expect(widgetWindow.frame.origin == startOrigin)
+        #expect(controller.isHeaderControlArea(at: CGPoint(x: 30, y: 50)))
+
+        // Going offline clears the card frames; the period button stays put and is not measured again.
+        controller.clearAllCardFrames()
+        #expect(controller.isHeaderControlArea(at: CGPoint(x: 30, y: 50)))
     }
 }
