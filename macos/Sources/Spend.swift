@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where some of a period's calls went: an agent calling its own service, or a provider through Loom.
-struct Spend: Identifiable {
+struct Spend: Identifiable, Equatable {
     let id: String // the same as its plan's Limit.id, the agent's or the provider's
     let name: String
     let logo: String?

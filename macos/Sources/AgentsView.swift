@@ -33,7 +33,9 @@ struct AgentsView: View {
 
     var body: some View {
         let hiddenCount = shown.filter(\.hidden).count
-        Page(subtitle: L("Point the coding agents on this machine at Loom, or list its models in them")) {
+        let visibleCount = shown.count - hiddenCount
+        let subtitle = visibleCount > 0 ? (visibleCount == 1 ? L("1 agent") : L("\(visibleCount) agents")) : ""
+        Page(subtitle: subtitle) {
             if !shown.isEmpty {
                 Button {
                     if !isEditing { editOrder = ordered(shown).map(\.name) }
@@ -168,7 +170,6 @@ struct AgentsView: View {
                 try await load()
                 guard hiddenSaveVersion == version else { return }
                 await DesktopWidgetController.shared.refresh(fresh: false)
-                await DesktopWidgetController.shared.reloadAgentsShown()
             } catch {
                 guard hiddenSaveVersion == version else { return }
                 editError = error.localizedDescription
@@ -627,9 +628,8 @@ struct ModelMenu: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(group.name.uppercased())
-                        .font(.ui(0.75, .semibold))
-                        .tracking(0.65)
+                    Text(group.name)
+                        .font(.ui(0.808, .semibold))
                         .foregroundStyle(Ink.muted)
                         .lineLimit(1)
                     Spacer(minLength: 4)

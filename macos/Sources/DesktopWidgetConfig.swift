@@ -3,33 +3,40 @@ import Observation
 import SwiftUI
 
 enum DesktopWidgetSize: String, CaseIterable, Sendable {
-    case small
-    case medium
-    case large
+    case standard
+    case detailed
+
+    init(stored: String?) {
+        switch stored {
+        case "detailed", "large":
+            self = .detailed
+        default:
+            self = .standard
+        }
+    }
 
     var label: String {
         switch self {
-        case .small: L("Compact")
-        case .medium: L("Standard")
-        case .large: L("Detailed")
+        case .standard: L("Standard")
+        case .detailed: L("Detailed")
         }
     }
 
     var width: CGFloat {
         switch self {
-        case .small: 292
-        case .medium: 336
-        case .large: 392
+        case .standard: 292
+        case .detailed: 368
         }
     }
 
     @MainActor var maxScrollHeight: CGFloat {
-        let screenHeight = NSScreen.main?.visibleFrame.height ?? 860
-        switch self {
-        case .small: return min(320, screenHeight * 0.48)
-        case .medium: return min(460, screenHeight * 0.62)
-        case .large: return max(400, screenHeight * 0.70 - 90)
-        }
+        let screenHeight = (NSScreen.screens.first ?? NSScreen.main)?.visibleFrame.height ?? 860
+        return max(480, min(screenHeight - 140, 720))
+    }
+
+    @MainActor var panelMaxCardsHeight: CGFloat {
+        let screenHeight = (NSScreen.screens.first ?? NSScreen.main)?.visibleFrame.height ?? 860
+        return min(max(360, (screenHeight * 0.78) - 120), 680)
     }
 }
 
@@ -71,42 +78,6 @@ enum DesktopWidgetSource: String, CaseIterable, Sendable {
     var includesModels: Bool { self == .both || self == .models }
 }
 
-enum DesktopWidgetDisplayMode: String, CaseIterable, Sendable {
-    case both
-    case limits
-    case spend
-
-    var label: String {
-        switch self {
-        case .both: L("Limits & Spend")
-        case .limits: L("Limits only")
-        case .spend: L("Spend only")
-        }
-    }
-}
-
-enum DesktopWidgetPeriod: String, CaseIterable, Sendable {
-    case today = "today"
-    case sevenDays = "7d"
-    case thirtyDays = "30d"
-
-    var label: String {
-        switch self {
-        case .today: L("Today")
-        case .sevenDays: L("7 days")
-        case .thirtyDays: L("30 days")
-        }
-    }
-
-    var badgeText: String {
-        switch self {
-        case .today: L("Today")
-        case .sevenDays: L("7 Days")
-        case .thirtyDays: L("30 Days")
-        }
-    }
-}
-
 @MainActor @Observable final class DesktopWidgetConfig {
     static let shared = DesktopWidgetConfig()
 
@@ -125,7 +96,6 @@ enum DesktopWidgetPeriod: String, CaseIterable, Sendable {
         didSet {
             guard enabled != oldValue else { return }
             save(enabled, "desktopWidget")
-            if enabled { refetchPeriodUsage() }
             tellWidget { $0.syncVisibility() }
         }
     }
@@ -163,41 +133,31 @@ enum DesktopWidgetPeriod: String, CaseIterable, Sendable {
         didSet { if source != oldValue { save(source.rawValue, "widgetSource") } }
     }
 
-    var displayMode: DesktopWidgetDisplayMode {
-        didSet { if displayMode != oldValue { save(displayMode.rawValue, "widgetDisplayMode") } }
-    }
-
-    var period: DesktopWidgetPeriod {
-        didSet {
-            guard period != oldValue else { return }
-            save(period.rawValue, "widgetPeriod")
-            if enabled { refetchPeriodUsage() }
-        }
-    }
-
     var hasCustomAgents: Bool {
         didSet { if hasCustomAgents != oldValue { save(hasCustomAgents, "widgetCustomAgents") } }
     }
 
-    var hasCustomModels: Bool {
-        didSet { if hasCustomModels != oldValue { save(hasCustomModels, "widgetCustomModels") } }
+    var hasCustomVendors: Bool {
+        didSet { if hasCustomVendors != oldValue { save(hasCustomVendors, "widgetCustomVendors") } }
     }
 
     var agentOrder: [String] {
         didSet { if agentOrder != oldValue { save(agentOrder, "widgetAgentOrder") } }
     }
 
-    var modelOrder: [String] {
-        didSet { if modelOrder != oldValue { save(modelOrder, "widgetModelOrder") } }
+    var vendorOrder: [String] {
+        didSet { if vendorOrder != oldValue { save(vendorOrder, "widgetVendorOrder") } }
     }
 
     var selectedAgents: [String] {
         didSet { if selectedAgents != oldValue { save(selectedAgents, "widgetSelectedAgents") } }
     }
 
-    var selectedModels: [String] {
-        didSet { if selectedModels != oldValue { save(selectedModels, "widgetSelectedModels") } }
+    var selectedVendors: [String] {
+        didSet { if selectedVendors != oldValue { save(selectedVendors, "widgetSelectedVendors") } }
     }
+
+    private(set) var changeToken = 0
 
     private struct SavedSettings {
         let enabled: Bool
@@ -205,21 +165,16 @@ enum DesktopWidgetPeriod: String, CaseIterable, Sendable {
         let placement: DesktopWidgetLevel
         let opacity: Double
         let source: DesktopWidgetSource
-        let displayMode: DesktopWidgetDisplayMode
-        let period: DesktopWidgetPeriod
 
         init(_ defaults: UserDefaults) {
             enabled = defaults.object(forKey: "desktopWidget") as? Bool ?? true
-            size = DesktopWidgetSize(rawValue: defaults.string(forKey: "widgetSize") ?? "") ?? .medium
+            size = DesktopWidgetSize(stored: defaults.string(forKey: "widgetSize"))
             placement = DesktopWidgetLevel(rawValue: defaults.string(forKey: "widgetLevel") ?? "") ?? .desktop
             opacity = DesktopWidgetConfig.clampedOpacity(defaults.object(forKey: "widgetOpacity") as? Double ?? DesktopWidgetConfig.defaultOpacity)
             source = DesktopWidgetSource(rawValue: defaults.string(forKey: "widgetSource") ?? "") ?? .both
-            displayMode = DesktopWidgetDisplayMode(rawValue: defaults.string(forKey: "widgetDisplayMode") ?? "") ?? .both
-            period = DesktopWidgetPeriod(rawValue: defaults.string(forKey: "widgetPeriod") ?? "") ?? .today
         }
     }
 
-    /// A config of its own defaults, as the tests make, leaves the widget on screen alone: notifyLiveWidget false.
     init(defaults: UserDefaults = .standard, notifyLiveWidget: Bool = true) {
         self.defaults = defaults
         self.notifyLiveWidget = notifyLiveWidget
@@ -229,19 +184,16 @@ enum DesktopWidgetPeriod: String, CaseIterable, Sendable {
         self.placement = saved.placement
         self.opacity = saved.opacity
         self.source = saved.source
-        self.displayMode = saved.displayMode
-        self.period = saved.period
         let savedAgents = defaults.stringArray(forKey: "widgetSelectedAgents") ?? []
-        let savedModels = defaults.stringArray(forKey: "widgetSelectedModels") ?? []
+        let savedVendors = defaults.stringArray(forKey: "widgetSelectedVendors") ?? []
         self.selectedAgents = savedAgents
-        self.selectedModels = savedModels
+        self.selectedVendors = savedVendors
         self.hasCustomAgents = defaults.object(forKey: "widgetCustomAgents") as? Bool ?? !savedAgents.isEmpty
-        self.hasCustomModels = defaults.object(forKey: "widgetCustomModels") as? Bool ?? !savedModels.isEmpty
+        self.hasCustomVendors = defaults.object(forKey: "widgetCustomVendors") as? Bool ?? !savedVendors.isEmpty
         self.agentOrder = defaults.stringArray(forKey: "widgetAgentOrder") ?? savedAgents
-        self.modelOrder = defaults.stringArray(forKey: "widgetModelOrder") ?? savedModels
+        self.vendorOrder = defaults.stringArray(forKey: "widgetVendorOrder") ?? savedVendors
     }
 
-    /// What it reads may be Snapshot.pretend's, in the argument domain: nothing read back is written to the defaults.
     func reloadFromDefaults() {
         isReloading = true
         defer { isReloading = false }
@@ -251,73 +203,102 @@ enum DesktopWidgetPeriod: String, CaseIterable, Sendable {
         placement = saved.placement
         opacity = saved.opacity
         source = saved.source
-        displayMode = saved.displayMode
-        period = saved.period
     }
 
-    func isSelected(_ id: String, defaultActiveIDs: [String] = []) -> Bool {
-        if id.hasPrefix("model:") {
-            if hasCustomModels { return selectedModels.contains(id) }
-            return defaultActiveIDs.contains(id)
-        }
-        if hasCustomAgents { return selectedAgents.contains(id) }
-        return defaultActiveIDs.contains(id)
+    func shownAgentIDs(defaultActiveIDs: [String]) -> [String] {
+        let base = hasCustomAgents ? selectedAgents : defaultActiveIDs
+        return DesktopWidgetDataBuilder.sortedIDs(base, by: agentOrder)
     }
 
-    func toggle(_ id: String, defaultActiveIDs: [String] = [], currentRowOrder: [String] = []) {
-        let isModel = id.hasPrefix("model:")
-        let hasCustomSelection = isModel ? hasCustomModels : hasCustomAgents
-        let customSelection = isModel ? selectedModels : selectedAgents
-        var selectedIDs = hasCustomSelection ? customSelection : defaultActiveIDs
-        if let index = selectedIDs.firstIndex(of: id) {
-            selectedIDs.remove(at: index)
-        } else {
-            selectedIDs.append(id)
-        }
-        var order = currentRowOrder.isEmpty ? (isModel ? modelOrder : agentOrder) : currentRowOrder
-        if !order.isEmpty {
-            order = DesktopWidgetDataBuilder.mergedOrder(primary: order, allIDs: selectedIDs)
-            selectedIDs = DesktopWidgetDataBuilder.sortedIDs(selectedIDs, by: order)
-        }
-        if isModel {
-            modelOrder = order
-            hasCustomModels = true
-            selectedModels = selectedIDs
-        } else {
-            agentOrder = order
-            hasCustomAgents = true
-            selectedAgents = selectedIDs
-        }
+    func shownVendorIDs(defaultActiveIDs: [String]) -> [String] {
+        let base = hasCustomVendors ? selectedVendors : defaultActiveIDs
+        return DesktopWidgetDataBuilder.sortedIDs(base, by: vendorOrder)
+    }
+
+    func isAgentShown(_ id: String, defaultActiveIDs: [String]) -> Bool {
+        hasCustomAgents ? selectedAgents.contains(id) : defaultActiveIDs.contains(id)
+    }
+
+    func isVendorShown(_ id: String, defaultActiveIDs: [String]) -> Bool {
+        hasCustomVendors ? selectedVendors.contains(id) : defaultActiveIDs.contains(id)
+    }
+
+    func addAgent(_ id: String, defaultActiveIDs: [String]) {
+        var current = shownAgentIDs(defaultActiveIDs: defaultActiveIDs)
+        guard !current.contains(id) else { return }
+        current.append(id)
+        var updatedOrder = agentOrder.filter { $0 != id }
+        updatedOrder = DesktopWidgetDataBuilder.mergedOrder(primary: updatedOrder, allIDs: current)
+        agentOrder = updatedOrder
+        hasCustomAgents = true
+        selectedAgents = current
+        changeToken &+= 1
+    }
+
+    func removeAgent(_ id: String, defaultActiveIDs: [String]) {
+        var current = shownAgentIDs(defaultActiveIDs: defaultActiveIDs)
+        guard let index = current.firstIndex(of: id) else { return }
+        current.remove(at: index)
+        hasCustomAgents = true
+        selectedAgents = current
+        changeToken &+= 1
+    }
+
+    func addVendor(_ id: String, defaultActiveIDs: [String]) {
+        var current = shownVendorIDs(defaultActiveIDs: defaultActiveIDs)
+        guard !current.contains(id) else { return }
+        current.append(id)
+        var updatedOrder = vendorOrder.filter { $0 != id }
+        updatedOrder = DesktopWidgetDataBuilder.mergedOrder(primary: updatedOrder, allIDs: current)
+        vendorOrder = updatedOrder
+        hasCustomVendors = true
+        selectedVendors = current
+        changeToken &+= 1
+    }
+
+    func removeVendor(_ id: String, defaultActiveIDs: [String]) {
+        var current = shownVendorIDs(defaultActiveIDs: defaultActiveIDs)
+        guard let index = current.firstIndex(of: id) else { return }
+        current.remove(at: index)
+        hasCustomVendors = true
+        selectedVendors = current
+        changeToken &+= 1
     }
 
     func reorderAgents(_ orderedIDs: [String]) {
-        agentOrder = orderedIDs
+        let merged = AgentOrder.merged(orderedIDs, into: agentOrder)
+        guard merged != agentOrder else { return }
+        agentOrder = merged
         if hasCustomAgents {
-            selectedAgents = DesktopWidgetDataBuilder.sortedIDs(selectedAgents, by: orderedIDs)
+            selectedAgents = DesktopWidgetDataBuilder.sortedIDs(selectedAgents, by: agentOrder)
         }
+        changeToken &+= 1
     }
 
-    func reorderModels(_ orderedIDs: [String]) {
-        modelOrder = orderedIDs
-        if hasCustomModels {
-            selectedModels = DesktopWidgetDataBuilder.sortedIDs(selectedModels, by: orderedIDs)
+    func reorderVendors(_ orderedIDs: [String]) {
+        let merged = AgentOrder.merged(orderedIDs, into: vendorOrder)
+        guard merged != vendorOrder else { return }
+        vendorOrder = merged
+        if hasCustomVendors {
+            selectedVendors = DesktopWidgetDataBuilder.sortedIDs(selectedVendors, by: vendorOrder)
         }
+        changeToken &+= 1
     }
 
     func clearAgentSelection() {
         hasCustomAgents = false
         selectedAgents = []
         agentOrder = []
+        changeToken &+= 1
     }
 
-    func clearModelSelection() {
-        hasCustomModels = false
-        selectedModels = []
-        modelOrder = []
+    func clearVendorSelection() {
+        hasCustomVendors = false
+        selectedVendors = []
+        vendorOrder = []
+        changeToken &+= 1
     }
 
-    /// widgetAnchor holds the widget's edge on the side of the screen it is nearer to, so that edge stays put when
-    /// the widget's width changes.
     func savedTopRight(forWidth width: CGFloat? = nil) -> CGPoint? {
         if let anchor = defaults.array(forKey: "widgetAnchor") as? [Double], anchor.count == 3 {
             let anchorX = CGFloat(anchor[0])
@@ -361,9 +342,5 @@ enum DesktopWidgetPeriod: String, CaseIterable, Sendable {
     private func tellWidget(_ change: (DesktopWidgetController) -> Void) {
         guard !isReloading, notifyLiveWidget else { return }
         change(DesktopWidgetController.shared)
-    }
-
-    private func refetchPeriodUsage() {
-        tellWidget { widget in Task { await widget.refreshPeriodUsageIfNeeded() } }
     }
 }

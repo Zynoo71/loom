@@ -848,11 +848,13 @@ struct SheetFrame<Title: View, Extra: View, Content: View, Foot: View>: View {
             .padding(.leading, 18).padding(.trailing, 12).frame(height: 52)
             .background(Ink.card.opacity(0.32))
             Rectangle().fill(Ink.line).frame(height: 1)
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) { content }
                     .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 20)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .hideAppKitScrollers()
             }
+            .scrollIndicators(.never)
             if Foot.self != EmptyView.self {
                 Rectangle().fill(Ink.line).frame(height: 1)
                 HStack(spacing: 8) { foot }

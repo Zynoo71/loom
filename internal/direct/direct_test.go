@@ -306,3 +306,83 @@ func TestScan(t *testing.T) {
 		t.Errorf("a log not read again when how it is read changed: %v", saved)
 	}
 }
+
+func TestUsageForPeriodPopulatesGridAndHoursAndMergesWithLoomCalls(t *testing.T) {
+	ctx := context.Background()
+	usageStore := openStore(t, t.TempDir())
+	loc := time.FixedZone("CST", 8*3600)
+	now := time.Date(2026, 12, 8, 15, 24, 0, 0, loc) // Tuesday 15:24
+
+	if err := usageStore.Insert(ctx, store.Call{
+		Time:     now,
+		Model:    "ds/flash",
+		Provider: "ds",
+		Status:   200,
+		Usage:    store.Usage{In: 100, Out: 50},
+		Cost:     0.2,
+		Currency: "USD",
+		Priced:   true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := usageStore.PutDirect(ctx, "antigravity", "/ag.db", "1", []store.Direct{
+		{
+			Key:      "today-slot",
+			Time:     now,
+			Model:    "gemini-4-carbon",
+			Calls:    3,
+			Usage:    store.Usage{In: 1200, Out: 300},
+			Cost:     1.5,
+			Currency: "USD",
+			Priced:   true,
+		},
+		{
+			Key:      "week-ago-slot",
+			Time:     now.AddDate(0, 0, -20),
+			Model:    "gemini-4-carbon",
+			Calls:    2,
+			Usage:    store.Usage{In: 800, Out: 200},
+			Cost:     1.0,
+			Currency: "USD",
+			Priced:   true,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, period := range []store.Period{store.Today, store.Week, store.Month} {
+		rep, err := usageStore.Usage(ctx, period, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep.Direct, err = UsageForPeriod(ctx, usageStore, nil, period, rep.Since, rep.BucketStarts(), nothingHidden)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grid := rep.GridWithDirect()
+		switch period {
+		case store.Today:
+			if len(grid) != 7 || len(grid[0]) != 24 || grid[5][15].Calls != 4 || grid[5][15].In != 1300 || grid[5][15].Out != 350 {
+				t.Fatalf("today merged grid[5][15] = %+v", grid[5][15])
+			}
+		case store.Week:
+			const tuesday = 1
+			if grid != nil {
+				t.Fatalf("7d should omit duplicate grid: %+v", grid)
+			}
+			hours := rep.HoursWithDirect()
+			if len(hours) != 7 || len(hours[0]) != 24 || hours[tuesday][15].Calls != 4 || hours[tuesday][15].In != 1300 {
+				t.Fatalf("7d merged hours[tuesday][15] = %+v", hours[tuesday][15])
+			}
+		case store.Month:
+			const tuesday, wednesday = 1, 2
+			if grid != nil {
+				t.Fatalf("30d should omit duplicate grid: %+v", grid)
+			}
+			hours := rep.HoursWithDirect()
+			if len(hours) != 7 || len(hours[0]) != 24 || hours[tuesday][15].Calls != 4 || hours[wednesday][15].Calls != 2 || hours[wednesday][15].In != 800 {
+				t.Fatalf("30d merged hours: tue=%+v wed=%+v", hours[tuesday][15], hours[wednesday][15])
+			}
+		}
+	}
+}

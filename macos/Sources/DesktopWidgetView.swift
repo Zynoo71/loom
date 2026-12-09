@@ -1,133 +1,529 @@
 import AppKit
 import SwiftUI
 
-struct DesktopWidgetRootView: View {
+func desktopWidgetVendorFigures(_ vendor: DesktopWidgetVendorRow, size: DesktopWidgetSize) -> (spend: String?, balance: String?) {
+    let hasActivity = vendor.calls > 0 || vendor.tokens.total > 0
+    let balance = panelBalance(vendor.balance).map { L("Bal \($0)") }
+    guard hasActivity else { return (nil, balance) }
+    let hasCost = !Currency.sorted(vendor.cost).isEmpty
+    let spend: String
+    if size == .standard || balance != nil {
+        spend = hasCost ? desktopWidgetCost(vendor.cost) : "\(compact(vendor.tokens.total)) tok"
+    } else {
+        spend = Panel.Day(calls: vendor.calls, tokens: vendor.tokens, cost: vendor.cost).line
+    }
+    return (spend, balance)
+}
+
+private struct HiddenScroller: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let probe = ScrollerProbeView()
+        return probe
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        (nsView as? ScrollerProbeView)?.stripScrollers()
+    }
+
+    private final class ScrollerProbeView: NSView {
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            stripScrollers()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stripScrollers()
+        }
+
+        func stripScrollers() {
+            var cursor: NSView? = self
+            while let current = cursor {
+                if let scrollView = current as? NSScrollView {
+                    if scrollView.hasVerticalScroller { scrollView.hasVerticalScroller = false }
+                    if scrollView.hasHorizontalScroller { scrollView.hasHorizontalScroller = false }
+                    break
+                }
+                cursor = current.superview
+            }
+        }
+    }
+}
+
+private struct WidgetGlassCardModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let fillColor = Color.white.opacity(colorScheme == .dark ? 0.045 : 0.08)
+        content
+            .background {
+                shape
+                    .fill(fillColor)
+                    .overlay {
+                        shape.strokeBorder(Ink.line, lineWidth: 0.5)
+                    }
+            }
+    }
+}
+
+extension View {
+    func hideAppKitScrollers() -> some View {
+        background(HiddenScroller().frame(width: 0, height: 0))
+    }
+
+    func widgetGlassCard(cornerRadius: CGFloat) -> some View {
+        modifier(WidgetGlassCardModifier(cornerRadius: cornerRadius))
+    }
+}
+
+private struct TrackedDesktopWidgetCard: ViewModifier {
+    let id: String
+    let controller: DesktopWidgetController
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                controller.setCardFrame(frame, for: id)
+            }
+            .onDisappear {
+                controller.clearCardFrame(for: id)
+            }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func desktopWidgetCardFrame(id: String, tracked: Bool, in controller: DesktopWidgetController) -> some View {
+        if tracked {
+            modifier(TrackedDesktopWidgetCard(id: id, controller: controller))
+        } else {
+            self
+        }
+    }
+}
+
+@MainActor @Observable final class WidgetCardsState {
+    var visibleAgents: [DesktopWidgetAgentRow] = []
+    var visibleVendors: [DesktopWidgetVendorRow] = []
+    var expandedAgentIDs: Set<String> = []
+    var expandedVendorIDs: Set<String> = []
+    var exitingIDs: Set<String> = []
+    var exitGeneration = 0
+    let agentReordering = Reordering<DesktopWidgetAgentRow>()
+    let vendorReordering = Reordering<DesktopWidgetVendorRow>()
+
+    var isDragging: Bool { agentReordering.isLifting || vendorReordering.isLifting }
+
+    static func currentSnapshot() -> DesktopWidgetSnapshot {
+        let config = DesktopWidgetConfig.shared
+        let controller = DesktopWidgetController.shared
+        let store = Store.shared
+        let catalog = Catalog.shared
+        return DesktopWidgetDataBuilder.buildSnapshot(
+            limits: store.limits,
+            balances: store.balances,
+            usage: store.usage,
+            providers: catalog.providers,
+            info: controller.info ?? catalog.info,
+            agentsShown: store.agentsShown,
+            source: config.source,
+            selectedAgents: config.selectedAgents,
+            selectedVendors: config.selectedVendors,
+            agentOrder: config.agentOrder,
+            vendorOrder: config.vendorOrder,
+            hasCustomAgents: config.hasCustomAgents,
+            hasCustomVendors: config.hasCustomVendors,
+            now: controller.updatedAt
+        )
+    }
+
+    static func makeInitial() -> (state: WidgetCardsState, totals: DesktopWidgetTotals) {
+        let snapshot = currentSnapshot()
+        let state = WidgetCardsState()
+        state.visibleAgents = snapshot.agents
+        state.visibleVendors = snapshot.vendors
+        return (state, snapshot.totals)
+    }
+}
+
+private struct CappedScrollLayout: Layout {
+    var maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let ideal = subview.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: ideal.width, height: min(ideal.height, maxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        subview.place(
+            at: bounds.origin,
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
+    }
+}
+
+struct FittingCardsViewport<Content: View>: View {
+    let maxHeight: CGFloat
+    let horizontalInset: CGFloat
+    var topInset: CGFloat = 0
+    let isDragging: Bool
+    var onViewportFrame: ((CGRect) -> Void)? = nil
+    @ViewBuilder let content: Content
+
+    @State private var contentHeight: CGFloat = 0
+
+    var body: some View {
+        CappedScrollLayout(maxHeight: maxHeight) {
+            ScrollView(.vertical, showsIndicators: false) {
+                content
+                    .padding(.horizontal, horizontalInset)
+                    .padding(.top, topInset)
+                    .hideAppKitScrollers()
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                        contentHeight = height
+                    }
+            }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
+                onViewportFrame?(rect)
+            }
+            .scrollIndicators(.never)
+            .scrollDisabled(isDragging || contentHeight <= maxHeight + 0.5)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(.horizontal, -horizontalInset)
+    }
+}
+
+struct WidgetCardsSection: View {
+    @Bindable var state: WidgetCardsState
+    let size: DesktopWidgetSize
+    let tracksDesktopCardFrames: Bool
+    @Binding var totals: DesktopWidgetTotals
+    @Binding var isDraggingAnyCard: Bool
+    let onOpenProviders: () -> Void
+    let onCustomize: () -> Void
+
     private var config: DesktopWidgetConfig { DesktopWidgetConfig.shared }
     private var controller: DesktopWidgetController { DesktopWidgetController.shared }
+    private var store: Store { Store.shared }
     private var catalog: Catalog { Catalog.shared }
-    @Environment(\.openWindow) private var openWindow
-    @State private var contentHeight: CGFloat = 0
-    @State private var refreshIconTurns = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let opacityChoices = [1.0, 0.88, 0.75, 0.60, 0.45, 0.30]
+    private var isMotionAllowed: Bool { store.motion && !reduceMotion }
+    private var dragging: Bool { state.isDragging }
+    private var showsOnlyModelsAndNoneIsAdded: Bool {
+        config.source == .models && catalog.providers.isEmpty && (controller.info ?? catalog.info)?.models.isEmpty != false
+    }
+
+    private struct DataSyncKey: Equatable {
+        let updatedAt: Date
+        let limits: [Limit]
+        let balances: [Limit]
+        let usage: UsageReport?
+        let agentsShown: [AgentShown]
+        let providers: [Provider]
+    }
+
+    private struct ConfigSyncKey: Equatable {
+        let source: DesktopWidgetSource
+        let changeToken: Int
+    }
+
+    private var dataSyncKey: DataSyncKey {
+        DataSyncKey(
+            updatedAt: controller.updatedAt,
+            limits: store.limits,
+            balances: store.balances,
+            usage: store.usage,
+            agentsShown: store.agentsShown,
+            providers: catalog.providers
+        )
+    }
+
+    private var configSyncKey: ConfigSyncKey {
+        ConfigSyncKey(source: config.source, changeToken: config.changeToken)
+    }
+
+    private func computeSnapshot() -> DesktopWidgetSnapshot {
+        WidgetCardsState.currentSnapshot()
+    }
+
+    private func syncSnapshot(animated: Bool) {
+        let snapshot = computeSnapshot()
+        if totals != snapshot.totals { totals = snapshot.totals }
+        let nextAgents = snapshot.agents
+        let nextVendors = snapshot.vendors
+
+        if animated {
+            let nextAgentIDs = Set(nextAgents.map(\.id))
+            let nextVendorIDs = Set(nextVendors.map(\.id))
+
+            var mergedAgents = nextAgents
+            for (oldIndex, existing) in state.visibleAgents.enumerated() where !nextAgentIDs.contains(existing.id) {
+                mergedAgents.insert(existing, at: min(oldIndex, mergedAgents.count))
+            }
+
+            var mergedVendors = nextVendors
+            for (oldIndex, existing) in state.visibleVendors.enumerated() where !nextVendorIDs.contains(existing.id) {
+                mergedVendors.insert(existing, at: min(oldIndex, mergedVendors.count))
+            }
+
+            var nextExiting = Set<String>()
+            for row in mergedAgents where !nextAgentIDs.contains(row.id) { nextExiting.insert(row.id) }
+            for row in mergedVendors where !nextVendorIDs.contains(row.id) { nextExiting.insert(row.id) }
+
+            state.exitGeneration &+= 1
+            let generation = state.exitGeneration
+
+            withAnimation(Panel.cardSlotSpring) {
+                if state.visibleAgents != mergedAgents { state.visibleAgents = mergedAgents }
+                if state.visibleVendors != mergedVendors { state.visibleVendors = mergedVendors }
+                if state.exitingIDs != nextExiting { state.exitingIDs = nextExiting }
+            } completion: {
+                guard state.exitGeneration == generation, !state.exitingIDs.isEmpty else { return }
+                pruneExitedCards()
+            }
+        } else {
+            if !state.exitingIDs.isEmpty { state.exitingIDs.removeAll() }
+            if state.visibleAgents != nextAgents { state.visibleAgents = nextAgents }
+            if state.visibleVendors != nextVendors { state.visibleVendors = nextVendors }
+        }
+    }
+
+    private func pruneExitedCards() {
+        let snapshot = computeSnapshot()
+        let activeAgentIDs = Set(snapshot.agents.map(\.id))
+        let activeVendorIDs = Set(snapshot.vendors.map(\.id))
+        var unanimated = Transaction()
+        unanimated.disablesAnimations = true
+        withTransaction(unanimated) {
+            state.visibleAgents.removeAll { !activeAgentIDs.contains($0.id) }
+            state.visibleVendors.removeAll { !activeVendorIDs.contains($0.id) }
+            state.exitingIDs.removeAll()
+        }
+    }
+
+    private func toggleAgentExpanded(_ agentID: String) {
+        let toggle = {
+            if state.expandedAgentIDs.contains(agentID) {
+                state.expandedAgentIDs.remove(agentID)
+            } else {
+                state.expandedAgentIDs.insert(agentID)
+            }
+        }
+        if isMotionAllowed {
+            withAnimation(Panel.disclosureSpring, toggle)
+        } else {
+            toggle()
+        }
+    }
+
+    private func toggleVendorExpanded(_ vendorID: String) {
+        let toggle = {
+            if state.expandedVendorIDs.contains(vendorID) {
+                state.expandedVendorIDs.remove(vendorID)
+            } else {
+                state.expandedVendorIDs.insert(vendorID)
+            }
+        }
+        if isMotionAllowed {
+            withAnimation(Panel.disclosureSpring, toggle)
+        } else {
+            toggle()
+        }
+    }
 
     var body: some View {
         let _ = L10n.shared.language
-        let showsHeaderActions = controller.isHovering || controller.refreshing
-        let snapshot = DesktopWidgetDataBuilder.buildSnapshot(
-            limits: controller.limits,
-            balances: controller.balances,
-            usage: controller.usage,
-            providers: catalog.providers,
-            info: controller.info ?? catalog.info,
-            agentsShown: controller.agentsShown,
-            source: config.source,
-            selectedAgents: config.selectedAgents,
-            selectedModels: config.selectedModels,
-            agentOrder: config.agentOrder,
-            modelOrder: config.modelOrder,
-            hasCustomAgents: config.hasCustomAgents,
-            hasCustomModels: config.hasCustomModels,
-            now: controller.updatedAt
-        )
+        let isDetailed = size == .detailed
+        let cardGap: CGFloat = isDetailed ? 8 : 6
+        let hasActiveAgents = state.visibleAgents.contains { !state.exitingIDs.contains($0.id) }
+        let hasActiveVendors = state.visibleVendors.contains { !state.exitingIDs.contains($0.id) }
 
-        VStack(alignment: .leading, spacing: 8) {
-            header(totals: snapshot.totals, showsActions: showsHeaderActions)
+        VStack(alignment: .leading, spacing: 0) {
+            if !hasActiveAgents && !hasActiveVendors && state.visibleAgents.isEmpty && state.visibleVendors.isEmpty {
+                Group {
+                    if showsOnlyModelsAndNoneIsAdded {
+                        DesktopWidgetEmptyAddedModelsBlock(onAddProvider: onOpenProviders)
+                    } else {
+                        DesktopWidgetEmptyActivityBlock(onCustomize: onCustomize)
+                    }
+                }
+                .padding(.top, isDetailed ? 0 : cardGap)
+            } else {
+                if !state.visibleAgents.isEmpty {
+                    let isAgentSectionExiting = state.visibleAgents.allSatisfy { state.exitingIDs.contains($0.id) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if isDetailed {
+                            Text(L("Coding agents"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                                .padding(.bottom, -1)
+                        }
+
+                        let firstAgentID = state.visibleAgents.first?.id
+                        ForEach(state.visibleAgents) { agent in
+                            let isCardExiting = state.exitingIDs.contains(agent.id) && !(isDetailed && isAgentSectionExiting)
+                            let topSpacing: CGFloat = (!isDetailed && agent.id == firstAgentID) ? 0 : cardGap
+                            DesktopWidgetAgentCard(
+                                agent: agent,
+                                size: size,
+                                now: controller.updatedAt,
+                                isModelsExpanded: state.expandedAgentIDs.contains(agent.id),
+                                onToggleModels: { toggleAgentExpanded(agent.id) }
+                            )
+                            .desktopWidgetCardFrame(id: agent.id, tracked: tracksDesktopCardFrames, in: controller)
+                            .reorderable(agent, of: $state.visibleAgents, in: state.agentReordering) { order in
+                                config.reorderAgents(order.map(\.id))
+                            }
+                            .padding(.top, topSpacing)
+                            .panelCardSlot(isExiting: isCardExiting)
+                            .zIndex(state.agentReordering.isLifted(agent) ? 1 : 0)
+                        }
+                    }
+                    .panelCardSlot(isExiting: isDetailed && isAgentSectionExiting)
+                }
+
+                if !state.visibleVendors.isEmpty {
+                    let isVendorSectionExiting = state.visibleVendors.allSatisfy { state.exitingIDs.contains($0.id) }
+                    let showsVendorChevron = state.visibleVendors.contains { $0.hasUsage }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !state.visibleAgents.isEmpty || isDetailed {
+                            HStack {
+                                Text(L("Models"))
+                                    .font(isDetailed ? .caption.weight(.semibold) : .system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.top, state.visibleAgents.isEmpty ? 0 : (isDetailed ? 12 : 9))
+                            .padding(.bottom, -1)
+                        }
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(state.visibleVendors) { vendor in
+                                let isCardExiting = state.exitingIDs.contains(vendor.id) && !isVendorSectionExiting
+                                DesktopWidgetVendorCard(
+                                    vendor: vendor,
+                                    size: size,
+                                    reservesChevronSlot: showsVendorChevron,
+                                    isExpanded: vendor.hasUsage && state.expandedVendorIDs.contains(vendor.id),
+                                    onToggle: { toggleVendorExpanded(vendor.id) }
+                                )
+                                .desktopWidgetCardFrame(id: vendor.id, tracked: tracksDesktopCardFrames, in: controller)
+                                .reorderable(vendor, of: $state.visibleVendors, in: state.vendorReordering) { order in
+                                    config.reorderVendors(order.map(\.id))
+                                }
+                                .panelCardSlot(isExiting: isCardExiting)
+                                .zIndex(state.vendorReordering.isLifted(vendor) ? 1 : 0)
+                            }
+                        }
+                        .padding(.horizontal, isDetailed ? 5 : 4)
+                        .padding(.vertical, isDetailed ? 5 : 4)
+                        .widgetGlassCard(cornerRadius: isDetailed ? 11 : 10)
+                        .padding(.top, (!isDetailed && state.visibleAgents.isEmpty) ? 0 : cardGap)
+                    }
+                    .panelCardSlot(isExiting: isVendorSectionExiting)
+                }
+            }
+        }
+        .onAppear { syncSnapshot(animated: false) }
+        .onDisappear {
+            isDraggingAnyCard = false
+            if tracksDesktopCardFrames { controller.clearAllCardFrames() }
+        }
+        .onChange(of: dragging) { _, isNowDragging in
+            isDraggingAnyCard = isNowDragging
+            if !isNowDragging { syncSnapshot(animated: false) }
+        }
+        .onChange(of: dataSyncKey) { _, _ in
+            if !dragging { syncSnapshot(animated: false) }
+        }
+        .onChange(of: configSyncKey) { oldKey, newKey in
+            if oldKey.source != newKey.source || !dragging {
+                syncSnapshot(animated: isMotionAllowed)
+            }
+        }
+    }
+}
+
+struct DesktopWidgetRootView: View {
+    private var config: DesktopWidgetConfig { DesktopWidgetConfig.shared }
+    private var controller: DesktopWidgetController { DesktopWidgetController.shared }
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openWindow) private var openWindow
+    @State private var cardsState: WidgetCardsState
+    @State private var currentTotals: DesktopWidgetTotals
+    @State private var isDraggingAnyCard = false
+
+    init() {
+        let initial = WidgetCardsState.makeInitial()
+        _cardsState = State(initialValue: initial.state)
+        _currentTotals = State(initialValue: initial.totals)
+    }
+
+    var body: some View {
+        let _ = L10n.shared.language
+        let isDetailed = config.size == .detailed
+        let outerPadding: CGFloat = isDetailed ? 16 : 10
+
+        VStack(alignment: .leading, spacing: isDetailed ? 12 : 8) {
+            DesktopWidgetHeader(
+                totals: currentTotals,
+                isDetailed: isDetailed,
+                isOffline: controller.isOffline,
+                onOpenLoom: openLoom
+            )
 
             if controller.isOffline {
                 DesktopWidgetOfflineBlock { openLoom(nil) }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        widgetBody(snapshot: snapshot)
-                    }
-                    .padding(.horizontal, 10)
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+                FittingCardsViewport(
+                    maxHeight: config.size.maxScrollHeight,
+                    horizontalInset: outerPadding,
+                    topInset: 0,
+                    isDragging: isDraggingAnyCard,
+                    onViewportFrame: { controller.scrollViewport = $0 }
+                ) {
+                    WidgetCardsSection(
+                        state: cardsState,
+                        size: config.size,
+                        tracksDesktopCardFrames: true,
+                        totals: $currentTotals,
+                        isDraggingAnyCard: $isDraggingAnyCard,
+                        onOpenProviders: { openLoom(.providers) },
+                        onCustomize: {
+                            openLoom(.settings)
+                            controller.requestCustomizationPopover()
+                        }
+                    )
                 }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(max(contentHeight, 36), config.size.maxScrollHeight))
-                .padding(.horizontal, -10)
             }
         }
-        .padding(10)
+        .padding(outerPadding)
         .frame(width: config.size.width)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background { Rectangle().fill(Ink.ground.opacity(0.56 * min(1.0, max(0.35, config.opacity)))).allowsHitTesting(false) }
+        .background {
+            if colorScheme == .dark {
+                Rectangle().fill(Ink.ground.opacity(0.56 * min(1.0, max(0.35, config.opacity)))).allowsHitTesting(false)
+            }
+        }
         .contentShape(.rect)
         .onHover { isHovering in
             controller.setHovering(isHovering)
         }
-        .onChange(of: controller.refreshing) { _, isRefreshing in
-            if isRefreshing { turnRefreshIcon() }
-        }
-        .onChange(of: catalog.callsSeen) { _, _ in
-            Task { await controller.refreshPeriodUsageIfNeeded() }
-        }
         .contextMenu {
-            Button(L("Refresh")) {
-                triggerRefresh()
-            }
-            Divider()
-            Menu(L("Style")) {
-                ForEach(DesktopWidgetSize.allCases, id: \.self) { size in
-                    Button {
-                        config.size = size
-                    } label: {
-                        if config.size == size {
-                            Label(size.label, systemImage: "checkmark")
-                        } else {
-                            Text(size.label)
-                        }
-                    }
-                }
-            }
-            Menu(L("Content")) {
-                ForEach(DesktopWidgetSource.allCases, id: \.self) { source in
-                    Button {
-                        config.source = source
-                    } label: {
-                        if config.source == source {
-                            Label(source.label, systemImage: "checkmark")
-                        } else {
-                            Text(source.label)
-                        }
-                    }
-                }
-            }
-            Menu(L("Opacity")) {
-                ForEach(Self.opacityChoices, id: \.self) { opacity in
-                    let percentText = "\(Int((opacity * 100).rounded()))%"
-                    Button {
-                        config.opacity = opacity
-                    } label: {
-                        if abs(config.opacity - opacity) < 0.03 {
-                            Label(percentText, systemImage: "checkmark")
-                        } else {
-                            Text(percentText)
-                        }
-                    }
-                }
-            }
-            Menu(L("Placement")) {
-                ForEach(DesktopWidgetLevel.allCases, id: \.self) { placement in
-                    Button {
-                        config.placement = placement
-                    } label: {
-                        if config.placement == placement {
-                            Label(placement.label, systemImage: "checkmark")
-                        } else {
-                            Text(placement.label)
-                        }
-                    }
-                }
-            }
-            Divider()
             Button(L("Customize in Settings…")) {
                 openLoom(.settings)
+                controller.requestCustomizationPopover()
             }
-            Button(L("Open Loom")) {
-                openLoom(nil)
+            Button(L("Reset position")) {
+                controller.resetPosition()
             }
             Divider()
             Button(L("Hide Desktop Widget")) {
@@ -136,119 +532,125 @@ struct DesktopWidgetRootView: View {
         }
     }
 
-    private func header(totals: DesktopWidgetTotals, showsActions: Bool) -> some View {
-        let showsTotals = !controller.isOffline && !(config.source == .agents && config.displayMode == .limits)
-        return HStack(spacing: 7) {
-            HStack(spacing: 5) {
-                BrandMark(size: 21)
-                LoomWordmark(scale: 0.96)
-            }
-            Text(config.period.badgeText)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Color.primary.opacity(0.06), in: .capsule)
+    private func openLoom(_ tab: Tab?) { openMain(tab, openWindow) }
+}
 
-            Spacer(minLength: 4)
+private struct DesktopWidgetHeader: View {
+    let totals: DesktopWidgetTotals
+    let isDetailed: Bool
+    let isOffline: Bool
+    let onOpenLoom: (Tab?) -> Void
 
-            if showsTotals {
-                Text(desktopWidgetHeaderTotalsText(totals, isCompact: config.size == .small))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(totals.calls > 0 ? .primary : .tertiary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .help(totals.tokens.kinds)
-            }
+    private var controller: DesktopWidgetController { DesktopWidgetController.shared }
+    @State private var refreshIconTurns = 0
 
-            if showsActions {
-                HStack(spacing: 4) {
-                    DesktopWidgetCircleIconButton(
-                        symbol: "arrow.clockwise",
-                        tip: L("Refresh"),
-                        turns: refreshIconTurns,
-                        prominent: true,
-                        action: triggerRefresh
-                    )
-                    DesktopWidgetCircleIconButton(
-                        symbol: "macwindow",
-                        tip: L("Open Loom"),
-                        turns: 0,
-                        prominent: true,
-                        action: { openLoom(nil) }
-                    )
-                }
-                .transition(.opacity)
-            }
-        }
-        .frame(height: 21)
-        .padding(.horizontal, 2)
-        .animation(.easeOut(duration: 0.14), value: showsActions)
-    }
-
-    @ViewBuilder
-    private func widgetBody(snapshot: DesktopWidgetSnapshot) -> some View {
-        let hasAgents = !snapshot.agents.isEmpty
-        let hasModels = !snapshot.models.isEmpty
-
-        if !hasAgents && !hasModels {
-            if showsOnlyModelsAndNoneIsAdded {
-                DesktopWidgetEmptyAddedModelsBlock { openLoom(.providers) }
-            } else {
-                DesktopWidgetEmptyActivityBlock { openLoom(.settings) }
-            }
-        } else {
-            if hasAgents {
-                ForEach(snapshot.agents) { agent in
-                    DesktopWidgetAgentCard(
-                        agent: agent,
-                        size: config.size,
-                        mode: config.displayMode,
-                        now: controller.updatedAt
-                    )
-                }
-            }
-
-            if hasModels {
-                if hasAgents {
-                    HStack {
-                        Text(L("Added Models"))
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.top, 3)
-                }
-
-                VStack(spacing: 0) {
-                    ForEach(Array(snapshot.models.enumerated()), id: \.element.id) { index, model in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(Color.primary.opacity(0.06))
-                                .frame(height: 0.5)
-                                .padding(.leading, 26)
+    var body: some View {
+        let showsActions = controller.isHovering || controller.refreshing
+        let showsTotals = !isOffline
+        Group {
+            if isDetailed {
+                VStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            BrandMark(live: true)
+                            LoomWordmark(scale: 1.12)
                         }
-                        DesktopWidgetAddedModelRow(model: model, size: config.size, mode: config.displayMode)
+                        Spacer(minLength: 4)
+                        if showsActions {
+                            HStack(spacing: 5) {
+                                DesktopWidgetCircleIconButton(
+                                    symbol: "arrow.clockwise",
+                                    tip: L("Refresh"),
+                                    turns: refreshIconTurns,
+                                    prominent: true,
+                                    action: triggerRefresh
+                                )
+                                DesktopWidgetCircleIconButton(
+                                    symbol: "macwindow",
+                                    tip: L("Open Loom"),
+                                    turns: 0,
+                                    prominent: true,
+                                    action: { onOpenLoom(nil) }
+                                )
+                            }
+                            .transition(.opacity)
+                        }
+                    }
+                    .frame(height: 24)
+                    .animation(.easeOut(duration: 0.14), value: showsActions)
+
+                    if showsTotals {
+                        VStack(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Text(L("Today"))
+                                    .font(.callout.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 8)
+                                Text(Panel.Day(calls: totals.calls, tokens: totals.tokens, cost: totals.cost).costLine)
+                                    .font(.callout.weight(.semibold))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 4)
+                            .help(desktopWidgetTotalsHelp(totals))
+                            PanelHairline()
+                        }
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+            } else {
+                HStack(spacing: 7) {
+                    HStack(spacing: 5) {
+                        BrandMark(size: 21)
+                        LoomWordmark(scale: 0.96)
+                    }
+                    Text(L("Today"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+
+                    Spacer(minLength: 4)
+
+                    if showsTotals {
+                        Text(desktopWidgetHeaderTotalsText(totals))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(totals.calls > 0 ? .primary : .tertiary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .help(desktopWidgetTotalsHelp(totals))
+                    }
+
+                    if showsActions {
+                        HStack(spacing: 4) {
+                            DesktopWidgetCircleIconButton(
+                                symbol: "arrow.clockwise",
+                                tip: L("Refresh"),
+                                turns: refreshIconTurns,
+                                prominent: true,
+                                action: triggerRefresh
+                            )
+                            DesktopWidgetCircleIconButton(
+                                symbol: "macwindow",
+                                tip: L("Open Loom"),
+                                turns: 0,
+                                prominent: true,
+                                action: { onOpenLoom(nil) }
+                            )
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .frame(height: 21)
+                .padding(.horizontal, 2)
+                .animation(.easeOut(duration: 0.14), value: showsActions)
             }
         }
-    }
-
-    private var showsOnlyModelsAndNoneIsAdded: Bool {
-        config.source == .models && (controller.info ?? catalog.info)?.models.isEmpty != false
+        .onChange(of: controller.refreshing) { _, isRefreshing in
+            if isRefreshing { turnRefreshIcon() }
+        }
     }
 
     private func triggerRefresh() {
         Task { await controller.refresh(fresh: true) }
     }
-
-    private func openLoom(_ tab: Tab?) { openMain(tab, openWindow) }
 
     private func turnRefreshIcon() {
         refreshIconTurns += 1
@@ -281,38 +683,19 @@ private struct DesktopWidgetCircleIconButton: View {
     }
 }
 
-private func desktopWidgetHeaderTotalsText(_ totals: DesktopWidgetTotals, isCompact: Bool) -> String {
+private func desktopWidgetHeaderTotalsText(_ totals: DesktopWidgetTotals) -> String {
     guard totals.calls > 0 || totals.tokens.total > 0 else {
         return L("No calls")
     }
-    let hasCost = !Currency.sorted(totals.cost).isEmpty
-    if isCompact {
-        return hasCost ? desktopWidgetCost(totals.cost) : compact(totals.tokens.total)
-    }
-    var parts: [String] = []
-    if hasCost { parts.append(desktopWidgetCost(totals.cost)) }
-    parts.append(compact(totals.tokens.total))
-    return parts.joined(separator: " · ")
+    return panelTotalUSD(totals.cost, tokens: totals.tokens, calls: totals.calls)
 }
 
-private func desktopWidgetInlineAgentSpend(_ agent: DesktopWidgetAgentRow, size: DesktopWidgetSize) -> String? {
-    guard agent.calls > 0 || agent.tokens.total > 0 else { return nil }
-    let hasCost = !Currency.sorted(agent.cost).isEmpty
-    switch size {
-    case .small:
-        return hasCost ? desktopWidgetCost(agent.cost) : compact(agent.tokens.total)
-    case .medium:
-        if hasCost {
-            return "\(desktopWidgetCost(agent.cost)) · \(compact(agent.tokens.total))"
-        }
-        return "\(compact(agent.tokens.total)) · \(callsText(agent.calls))"
-    case .large:
-        var parts: [String] = []
-        if hasCost { parts.append(desktopWidgetCost(agent.cost)) }
-        parts.append(compact(agent.tokens.total))
-        if agent.calls > 0 { parts.append(callsText(agent.calls)) }
-        return parts.joined(separator: " · ")
+private func desktopWidgetTotalsHelp(_ totals: DesktopWidgetTotals) -> String {
+    let sorted = Currency.sorted(totals.cost)
+    guard sorted.contains(where: { $0.key != "USD" }) else {
+        return totals.tokens.kinds
     }
+    return "\(panelCents(totals.cost))\n\(totals.tokens.kinds)"
 }
 
 private func desktopWidgetShortGroupName(_ groupName: String, isCompact: Bool) -> String {
@@ -355,7 +738,9 @@ private struct DesktopWidgetWindowMetrics {
             date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(L10n.locale))
         }
         if let resetsAt {
-            if let runsOutAt = pace?.runsOut {
+            if window.paused == true {
+                self.tip = L("Paused while weekly limit is full; starts over \(at(resetsAt))")
+            } else if let runsOutAt = pace?.runsOut {
                 self.tip = L("Runs out around \(at(runsOutAt)) at this pace; starts over \(at(resetsAt))")
             } else {
                 self.tip = L("Starts over \(at(resetsAt))")
@@ -369,31 +754,62 @@ private struct DesktopWidgetWindowMetrics {
 private struct DesktopWidgetAgentCard: View {
     let agent: DesktopWidgetAgentRow
     let size: DesktopWidgetSize
-    let mode: DesktopWidgetDisplayMode
     let now: Date
-
-    private static let maxSubModels = 3
+    var isModelsExpanded = false
+    var onToggleModels: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: size == .small ? 5 : 6.5) {
-            header
-            if mode != .spend {
-                quotaWindows
+        if size == .detailed {
+            detailedBody
+        } else {
+            standardBody
+        }
+    }
+
+    private var detailedBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PlanHead(title: agent.title, logo: agent.logo, note: agent.planNote)
+            if agent.windows.isEmpty, let error = agent.error {
+                Text(error).font(.caption).foregroundStyle(.red)
+            } else if !agent.windows.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(windowGroups(agent.windows)) { group in
+                        if let name = group.name {
+                            Text(localizedWindowGroup(name))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.top, group.id == agent.windows.first?.group ? 0 : 3)
+                        }
+                        ForEach(group.windows, id: \.self) { window in
+                            WindowLine(window: window)
+                        }
+                    }
+                }
             }
-            if size == .large, mode != .limits, !agent.subModels.isEmpty {
-                subModelRows
+            if let spend = agent.spend {
+                PanelHairline()
+                TodaySpend(spend: spend, isExpanded: isModelsExpanded, onToggle: onToggleModels)
             }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .widgetGlassCard(cornerRadius: 11)
+    }
+
+    private var standardBody: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            standardHeader
+            standardQuotaWindows
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+        .widgetGlassCard(cornerRadius: 10)
     }
 
-    private var header: some View {
-        let periodSpend = mode != .limits ? desktopWidgetInlineAgentSpend(agent, size: size) : nil
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+    private var standardHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Logo(icon: agent.logo, title: agent.title, size: 15, bare: true)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.5 }
             Text(agent.title)
@@ -406,86 +822,27 @@ private struct DesktopWidgetAgentCard: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            if let periodSpend {
-                Text(periodSpend)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .help(agent.tokens.kinds)
-            } else if mode == .spend {
-                Text(L("No calls"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-            }
         }
     }
 
-    @ViewBuilder private var quotaWindows: some View {
+    @ViewBuilder private var standardQuotaWindows: some View {
         if agent.windows.isEmpty, let error = agent.error {
             Text(error)
                 .font(.system(size: 10.5))
                 .foregroundStyle(Ink.bad)
                 .lineLimit(2)
         } else if !agent.windows.isEmpty {
-            let groups = windowGroups(agent.windows)
-            if size == .large {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(groups) { group in
-                        if let name = group.name {
-                            Text(name)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.top, group.id == agent.windows.first?.group ? 0 : 2)
-                        }
-                        ForEach(group.windows, id: \.self) { window in
-                            DesktopWidgetDetailedWindowRow(window: window, now: now)
-                        }
-                    }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 5.5) {
-                    ForEach(groups) { group in
-                        DesktopWidgetBalancedGroupRow(group: group, size: size, now: now)
-                    }
+            VStack(alignment: .leading, spacing: 5.5) {
+                ForEach(windowGroups(agent.windows)) { group in
+                    DesktopWidgetBalancedGroupRow(group: group, now: now)
                 }
             }
-        } else if mode == .limits {
-            Text(L("No quota windows"))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
         }
-    }
-
-    private var subModelRows: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(agent.subModels.prefix(Self.maxSubModels)) { subModel in
-                let cost = desktopWidgetCost(subModel.cost)
-                HStack(spacing: 8) {
-                    Text(subModel.name)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 6)
-                    Text(compact(subModel.tokens))
-                        .foregroundStyle(.tertiary)
-                    Text(cost)
-                        .foregroundStyle(cost == "—" ? .tertiary : .secondary)
-                        .frame(minWidth: 48, alignment: .trailing)
-                }
-                .font(.system(size: 10.5))
-                .monospacedDigit()
-                .padding(.leading, 21)
-            }
-        }
-        .padding(.top, 1)
     }
 }
 
-/// A group's first two windows go side by side: an agent with four windows in two groups takes two rows.
 private struct DesktopWidgetBalancedGroupRow: View {
     let group: WindowGroup
-    let size: DesktopWidgetSize
     let now: Date
 
     private static let windowsSideBySide = 2
@@ -495,7 +852,7 @@ private struct DesktopWidgetBalancedGroupRow: View {
             let metrics = DesktopWidgetWindowMetrics(onlyWindow, now: now)
             HStack(spacing: 7) {
                 if let groupName = group.name {
-                    Text("\(desktopWidgetShortGroupName(groupName, isCompact: size == .small)) · \(desktopWidgetShortWindowLabel(onlyWindow))")
+                    Text("\(desktopWidgetShortGroupName(groupName, isCompact: true)) · \(desktopWidgetShortWindowLabel(onlyWindow))")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -516,11 +873,11 @@ private struct DesktopWidgetBalancedGroupRow: View {
         } else {
             HStack(alignment: .center, spacing: 8) {
                 if let groupName = group.name {
-                    Text(desktopWidgetShortGroupName(groupName, isCompact: size == .small))
+                    Text(desktopWidgetShortGroupName(groupName, isCompact: true))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .frame(width: size == .small ? 62 : 72, alignment: .leading)
+                        .frame(width: 62, alignment: .leading)
                 }
                 HStack(spacing: 10) {
                     ForEach(Array(group.windows.prefix(Self.windowsSideBySide)), id: \.self) { window in
@@ -557,64 +914,244 @@ private struct DesktopWidgetMiniGaugeCell: View {
     }
 }
 
-private struct DesktopWidgetDetailedWindowRow: View {
-    let window: LimitWindow
-    let now: Date
-
-    var body: some View {
-        let metrics = DesktopWidgetWindowMetrics(window, now: now)
-        HStack(spacing: 8) {
-            Text(windowName(window))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .leading)
-            UsageGauge(usedPercent: metrics.used, height: 4.5, evenPacePercent: metrics.pace?.expected)
-            Text(metrics.percentText)
-                .font(.system(size: 11, weight: metrics.used > 0 ? .semibold : .regular))
-                .foregroundStyle(UsageGauge.tint(metrics.used) ?? (metrics.used > 0 ? .primary : .secondary))
-                .monospacedDigit()
-                .frame(width: 34, alignment: .trailing)
-        }
-        .help(metrics.tip)
-    }
-}
-
-/// The balance is the provider's account's, the same on each of its models, and is no spend: Spend only leaves it
-/// out. A model that was called but has no price says its tokens for its spend.
-func desktopWidgetModelFigures(_ model: DesktopWidgetModelRow, mode: DesktopWidgetDisplayMode) -> (spend: String?, balance: String?) {
-    let hasActivity = model.calls > 0 || model.tokens.total > 0
-    let spend: String? = !Currency.sorted(model.cost).isEmpty
-        ? desktopWidgetCost(model.cost)
-        : (hasActivity ? "\(compact(model.tokens.total)) tok" : nil)
-    let balance = mode == .spend ? nil : panelBalance(model.balance).map { L("Bal \($0)") }
-    return (spend, balance)
-}
-
-private struct DesktopWidgetAddedModelRow: View {
-    let model: DesktopWidgetModelRow
+private struct DesktopWidgetVendorCard: View {
+    let vendor: DesktopWidgetVendorRow
     let size: DesktopWidgetSize
-    let mode: DesktopWidgetDisplayMode
+    let reservesChevronSlot: Bool
+    let isExpanded: Bool
+    let onToggle: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHoveringHeader = false
 
     var body: some View {
-        let wasCalled = model.calls > 0 || model.tokens.total > 0
-        let (spendText, balanceText) = desktopWidgetModelFigures(model, mode: mode)
+        if size == .detailed {
+            detailedBody
+        } else {
+            standardBody
+        }
+    }
+
+    private var detailedBody: some View {
+        let balanceText = panelBalance(vendor.balance).map { L("Bal \($0)") }
+        let vendorCost = desktopWidgetCost(vendor.cost)
+        let topModels = Array(vendor.topModels.prefix(DesktopWidgetVendorRow.maxTopModels))
         let tipParts: [String] = [
-            wasCalled ? model.tokens.kinds : nil,
-            panelBalance(model.balance).map { L("Remaining balance: \($0)") },
+            vendor.hasUsage ? "\(callsText(vendor.calls)) · \(vendor.tokens.kinds)" : nil,
+            panelBalance(vendor.balance).map { L("Remaining balance: \($0)") },
+            vendor.balanceError,
         ].compactMap { $0 }
 
-        HStack(spacing: 6) {
-            Logo(icon: model.logo, title: model.displayName, size: 15, bare: true)
-            Text(model.displayName)
-                .font(.system(size: 11.5, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if size != .small {
-                Text(model.providerName)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        return VStack(alignment: .leading, spacing: 0) {
+            if vendor.hasUsage {
+                Button(action: onToggle) {
+                    detailedHeaderContent(balanceText: balanceText, vendorCost: vendorCost, expandable: true)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background {
+                            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                .fill(isHoveringHeader ? Ink.hover : .clear)
+                        }
+                        .padding(.horizontal, -6)
+                        .padding(.vertical, -4)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .onHover { isInside in
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        isHoveringHeader = isInside
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(topModels) { model in
+                        let cost = desktopWidgetCost(model.cost)
+                        HStack(spacing: 10) {
+                            Text(model.name)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(compact(model.tokens))
+                                .foregroundStyle(.secondary)
+                            Text(cost)
+                                .foregroundStyle(cost == "—" ? .tertiary : .primary)
+                                .frame(minWidth: 52, alignment: .trailing)
+                        }
+                        .padding(.leading, reservesChevronSlot ? 24 : 16)
+                    }
+                }
+                .font(.caption)
+                .monospacedDigit()
+                .padding(.top, 5)
+                .padding(.bottom, 2)
+                .modifier(
+                    CardSlotEffect(
+                        progress: isExpanded ? 1 : 0,
+                        lateralOffset: 0,
+                        verticalOffset: isExpanded ? 0 : -4,
+                        scale: 1,
+                        clipsWhenOpen: true
+                    )
+                )
+            } else {
+                detailedHeaderContent(balanceText: balanceText, vendorCost: vendorCost, expandable: false)
             }
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(tipParts.joined(separator: "\n"))
+    }
+
+    private func detailedHeaderContent(balanceText: String?, vendorCost: String, expandable: Bool) -> some View {
+        HStack(spacing: 7) {
+            if reservesChevronSlot {
+                if expandable {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(isHoveringHeader ? .secondary : .tertiary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 10)
+                } else {
+                    Color.clear.frame(width: 10, height: 10)
+                }
+            }
+            Logo(icon: vendor.logo, title: vendor.title, size: 16, bare: true)
+            Text(vendor.title)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if expandable {
+                HStack(spacing: 10) {
+                    if let balanceText {
+                        balanceBadge(balanceText)
+                    }
+                    Text(compact(vendor.tokens.total))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(vendorCost)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(vendorCost == "—" ? .tertiary : .primary)
+                        .frame(minWidth: 52, alignment: .trailing)
+                }
+                .monospacedDigit()
+                .lineLimit(1)
+            } else if let balanceText {
+                balanceBadge(balanceText)
+            } else if let error = vendor.balanceError, !error.isEmpty {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(Ink.warn)
+            } else {
+                Text(L("No calls yet"))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private func balanceBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(.primary.opacity(0.85))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(
+                Capsule().fill(colorScheme == .dark ? Ink.tile : Color.primary.opacity(0.06))
+            )
+    }
+
+    private var standardBody: some View {
+        let (spendText, balanceText) = desktopWidgetVendorFigures(vendor, size: size)
+        let tipParts: [String] = [
+            vendor.hasUsage ? "\(callsText(vendor.calls)) · \(vendor.tokens.kinds)" : nil,
+            panelBalance(vendor.balance).map { L("Remaining balance: \($0)") },
+            vendor.balanceError,
+        ].compactMap { $0 }
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if vendor.hasUsage {
+                Button(action: onToggle) {
+                    standardHeaderContent(spendText: spendText, balanceText: balanceText, expandable: true)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 3)
+                        .background {
+                            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                .fill(isHoveringHeader ? Color.primary.opacity(0.06) : .clear)
+                        }
+                        .padding(.horizontal, -5)
+                        .padding(.vertical, -3)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .onHover { isInside in
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        isHoveringHeader = isInside
+                    }
+                }
+            } else {
+                standardHeaderContent(spendText: spendText, balanceText: balanceText, expandable: false)
+            }
+
+            if vendor.hasUsage {
+                VStack(alignment: .leading, spacing: 3.5) {
+                    ForEach(vendor.topModels.prefix(DesktopWidgetVendorRow.maxTopModels)) { model in
+                        let cost = desktopWidgetCost(model.cost)
+                        HStack(spacing: 8) {
+                            Text(model.name)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 6)
+                            Text(compact(model.tokens))
+                                .foregroundStyle(.tertiary)
+                            Text(cost)
+                                .foregroundStyle(cost == "—" ? .tertiary : .primary)
+                                .frame(minWidth: 48, alignment: .trailing)
+                        }
+                        .font(.system(size: 10.5))
+                        .monospacedDigit()
+                        .padding(.leading, reservesChevronSlot ? 20 : 14)
+                    }
+                }
+                .padding(.top, 5)
+                .padding(.bottom, 2)
+                .modifier(
+                    CardSlotEffect(
+                        progress: isExpanded ? 1 : 0,
+                        lateralOffset: 0,
+                        verticalOffset: isExpanded ? 0 : -4,
+                        scale: 1,
+                        clipsWhenOpen: true
+                    )
+                )
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(tipParts.joined(separator: "\n"))
+    }
+
+    private func standardHeaderContent(spendText: String?, balanceText: String?, expandable: Bool) -> some View {
+        HStack(spacing: 6) {
+            if reservesChevronSlot {
+                if expandable {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(isHoveringHeader ? .secondary : .tertiary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 9)
+                } else {
+                    Color.clear.frame(width: 9, height: 9)
+                }
+            }
+            Logo(icon: vendor.logo, title: vendor.title, size: 15, bare: true)
+            Text(vendor.title)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
             Spacer(minLength: 6)
             if let spendText, let balanceText {
                 HStack(spacing: 4) {
@@ -642,14 +1179,16 @@ private struct DesktopWidgetAddedModelRow: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
+            } else if let error = vendor.balanceError, !error.isEmpty {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Ink.warn)
             } else {
-                Text(L("Idle"))
-                    .font(.system(size: 10))
+                Text(L("No calls"))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 5)
-        .help(tipParts.joined(separator: "\n"))
     }
 }
 
@@ -679,7 +1218,7 @@ private struct DesktopWidgetEmptyAddedModelsBlock: View {
             Text(L("No custom models added yet"))
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.secondary)
-            Button(L("Add a provider & models in Loom →")) {
+            Button(L("Add provider")) {
                 onAddProvider()
             }
             .buttonStyle(.plain)
@@ -699,7 +1238,7 @@ private struct DesktopWidgetEmptyActivityBlock: View {
             Text(L("No usage data yet"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Button(L("Customize in Settings →")) {
+            Button(L("Customize…")) {
                 onCustomize()
             }
             .buttonStyle(.plain)
@@ -711,89 +1250,147 @@ private struct DesktopWidgetEmptyActivityBlock: View {
     }
 }
 
-struct DesktopWidgetSettingsSection: View {
-    let agentsShown: [AgentShown]
+struct PanelWidgetSettingsDialog: View {
+    let onClose: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var contentHeight: CGFloat = 380
+    @State private var isCloseHovered = false
+
+    var body: some View {
+        let _ = L10n.shared.language
+        GeometryReader { viewport in
+            let maxBodyHeight = min(max(240, viewport.size.height - 132), 560)
+            ZStack {
+                Color.black.opacity(colorScheme == .dark ? 0.58 : 0.42)
+                    .ignoresSafeArea()
+                    .contentShape(.rect)
+                    .onTapGesture {
+                        onClose()
+                    }
+                    .transition(.opacity)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(L("Panel & Widget"))
+                            .font(.ui(1.154, .semibold))
+                            .foregroundStyle(Ink.fg)
+                        Spacer(minLength: 8)
+                        Button(action: onClose) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(isCloseHovered ? Ink.fg : Ink.muted)
+                                .frame(width: 28, height: 28)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(isCloseHovered ? Ink.well : .clear)
+                                )
+                                .contentShape(.rect(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
+                        .onHover { inside in
+                            withAnimation(.easeOut(duration: 0.12)) {
+                                isCloseHovered = inside
+                            }
+                        }
+                        .help(L("Close"))
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 16)
+                    .padding(.bottom, 12)
+
+                    ScrollView(.vertical, showsIndicators: false) {
+                        DesktopWidgetSettingsSection()
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                            .hideAppKitScrollers()
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                                if height > 0 { contentHeight = height }
+                            }
+                    }
+                    .scrollIndicators(.never)
+                    .scrollDisabled(contentHeight <= maxBodyHeight)
+                    .frame(height: min(max(contentHeight, 120), maxBodyHeight))
+                }
+                .frame(width: 448)
+                .background {
+                    Group {
+                        if colorScheme == .dark {
+                            Ink.ground.overlay(Ink.card.opacity(GlassSurface.panelOpacity))
+                        } else {
+                            Ink.card
+                        }
+                    }
+                    .contentShape(.rect(cornerRadius: 16))
+                    .onTapGesture {}
+                }
+                .clipShape(.rect(cornerRadius: 16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(colorScheme == .dark ? Ink.edge : Ink.line, lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.18), radius: 28, y: 12)
+                .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
+                .transition(.scale(scale: 0.96).combined(with: .opacity))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+struct DesktopWidgetSettingsSection: View {
     private var config: DesktopWidgetConfig { DesktopWidgetConfig.shared }
     private var catalog: Catalog { Catalog.shared }
 
     @State private var limits: [Limit] = []
     @State private var balances: [Limit] = []
-    @State private var usage30d: UsageReport?
-    @State private var agentSearch = ""
-    @State private var modelSearch = ""
 
     var body: some View {
         let _ = L10n.shared.language
-        VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(text: L("Desktop widget"))
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 0) {
+                enabledRow
+                Group {
+                    placementRow
+                    opacityRow
+                    sizeRow
+                }
+                .opacity(config.enabled ? 1 : 0.45)
+                .disabled(!config.enabled)
+            }
+            .padding(.vertical, 4)
+            .card()
 
             VStack(spacing: 0) {
-                masterToggleRow
-                if config.enabled {
-                    RowDivider()
-                    placementRow
-                    RowDivider()
-                    opacityRow
-                }
-                RowDivider()
-                sizeRow
-                RowDivider()
                 sourceRow
                 if config.source.includesAgents {
-                    RowDivider()
-                    metricsRow
-                }
-                RowDivider()
-                periodRow
-                if config.source.includesAgents {
-                    RowDivider()
-                    customAgentsBlock
+                    managedAgentsBlock
                 }
                 if config.source.includesModels {
-                    RowDivider()
-                    customModelsBlock
+                    managedVendorsBlock
                 }
             }
+            .padding(.vertical, 4)
             .card()
         }
-        .whenShown(.settings, id: "\(Store.shared.answering == true)") {
+        .task {
             await loadChoicesCatalog()
         }
     }
 
-    private var masterToggleRow: some View {
-        let subtitle = config.enabled
-            ? L("Shown on desktop — drag anywhere to move, right-click for quick actions.")
-            : L("Pin a live Liquid Glass usage widget directly onto your desktop.")
-        return widgetSettingRow(
-            title: L("Show on desktop"),
-            subtitle: subtitle
-        ) {
-            HStack(spacing: 10) {
-                if config.enabled {
-                    Button(L("Reset position")) {
-                        DesktopWidgetController.shared.resetPosition()
-                    }
-                    .buttonStyle(Secondary())
-                    .controlSize(.small)
-                }
-                Toggle("", isOn: Binding(
-                    get: { config.enabled },
-                    set: { config.enabled = $0 }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-            }
+    private var enabledRow: some View {
+        widgetSettingRow(title: L("Desktop widget")) {
+            MonoSettingsSwitch(isOn: Binding(
+                get: { config.enabled },
+                set: { config.enabled = $0 }
+            ))
         }
     }
 
     private var placementRow: some View {
         let options: [(DesktopWidgetLevel, String)] = DesktopWidgetLevel.allCases.map { ($0, $0.label) }
-        return widgetSettingRow(
-            title: L("Placement"),
-            subtitle: L("Sit on the wallpaper behind windows, or float above apps.")
-        ) {
+        return widgetSettingRow(title: L("Placement")) {
             Seg(
                 options: options,
                 value: Binding(get: { config.placement }, set: { config.placement = $0 })
@@ -803,10 +1400,7 @@ struct DesktopWidgetSettingsSection: View {
 
     private var opacityRow: some View {
         let opacityPercent = Int((config.opacity * 100).rounded())
-        return widgetSettingRow(
-            title: L("Opacity"),
-            subtitle: L("Let your desktop wallpaper show through (brightens automatically on hover).")
-        ) {
+        return widgetSettingRow(title: L("Opacity")) {
             HStack(spacing: 10) {
                 Slider(
                     value: Binding(get: { config.opacity }, set: { config.opacity = $0 }),
@@ -824,10 +1418,7 @@ struct DesktopWidgetSettingsSection: View {
 
     private var sizeRow: some View {
         let options: [(DesktopWidgetSize, String)] = DesktopWidgetSize.allCases.map { ($0, $0.label) }
-        return widgetSettingRow(
-            title: L("Style"),
-            subtitle: L("Standard pairs quota bars neatly side-by-side; Detailed uses full-width bars & sub-models.")
-        ) {
+        return widgetSettingRow(title: L("Style")) {
             Seg(
                 options: options,
                 value: Binding(get: { config.size }, set: { config.size = $0 })
@@ -837,10 +1428,7 @@ struct DesktopWidgetSettingsSection: View {
 
     private var sourceRow: some View {
         let options: [(DesktopWidgetSource, String)] = DesktopWidgetSource.allCases.map { ($0, $0.label) }
-        return widgetSettingRow(
-            title: L("Content"),
-            subtitle: L("Display coding agents and your added models together, or either alone.")
-        ) {
+        return widgetSettingRow(title: L("Content")) {
             Seg(
                 options: options,
                 value: Binding(get: { config.source }, set: { config.source = $0 })
@@ -848,343 +1436,253 @@ struct DesktopWidgetSettingsSection: View {
         }
     }
 
-    private var metricsRow: some View {
-        let options: [(DesktopWidgetDisplayMode, String)] = DesktopWidgetDisplayMode.allCases.map { ($0, $0.label) }
-        return widgetSettingRow(
-            title: L("Agent metrics"),
-            subtitle: L("Quota gauges (all model groups), API spend, or both together.")
-        ) {
-            Seg(
-                options: options,
-                value: Binding(get: { config.displayMode }, set: { config.displayMode = $0 })
-            )
-        }
-    }
-
-    private var periodRow: some View {
-        let options: [(DesktopWidgetPeriod, String)] = DesktopWidgetPeriod.allCases.map { ($0, $0.label) }
-        return widgetSettingRow(
-            title: L("Period"),
-            subtitle: L("Time window for token counts and API spend.")
-        ) {
-            Seg(
-                options: options,
-                value: Binding(get: { config.period }, set: { config.period = $0 })
-            )
-        }
-    }
-
-    private var customAgentsBlock: some View {
+    private var managedAgentsBlock: some View {
         let activeLimits = !DesktopWidgetController.shared.limits.isEmpty
             ? DesktopWidgetController.shared.limits
             : (!Store.shared.limits.isEmpty ? Store.shared.limits : limits)
         let choices = DesktopWidgetDataBuilder.availableAgentChoices(
             limits: activeLimits,
-            agentsShown: agentsShown,
-            usage30d: usage30d,
+            agentsShown: Store.shared.agentsShown,
+            usage: Store.shared.usage,
             providers: catalog.providers,
             selectedIDs: config.selectedAgents,
             order: config.agentOrder
         )
         let defaultActiveIDs = choices.filter(\.defaultActive).map(\.id)
-        let checkedCount = choices.filter { config.isSelected($0.id, defaultActiveIDs: defaultActiveIDs) }.count
+        let shownIDs = config.shownAgentIDs(defaultActiveIDs: defaultActiveIDs)
+        let choiceByID = Dictionary(choices.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let shownItems = shownIDs.compactMap { choiceByID[$0] }
+        let shownSet = Set(shownIDs)
+        let availableToAdd = choices.filter { !shownSet.contains($0.id) }
         let isCustomized = config.hasCustomAgents || !config.agentOrder.isEmpty
-        let statusNote = L("\(checkedCount) shown · Drag ≡ up or down to change display order")
 
-        return DesktopWidgetReorderableChecklistSection(
-            title: L("Agents order"),
-            statusNote: statusNote,
-            isCustomized: isCustomized,
-            searchPrompt: L("Filter coding agents…"),
+        return DesktopWidgetManagedListSection(
+            title: L("Coding agents"),
             emptyText: L("No coding agents detected yet."),
-            choices: choices,
-            searchText: $agentSearch,
-            isChecked: { id in config.isSelected(id, defaultActiveIDs: defaultActiveIDs) },
-            onToggle: { id, rowOrder in
-                config.toggle(id, defaultActiveIDs: defaultActiveIDs, currentRowOrder: rowOrder)
-            },
-            onReorder: { newOrder in
-                config.reorderAgents(newOrder)
-            },
-            onReset: {
-                config.clearAgentSelection()
-            }
+            isCustomized: isCustomized,
+            shownItems: shownItems,
+            availableToAdd: availableToAdd,
+            onRemove: { id in config.removeAgent(id, defaultActiveIDs: defaultActiveIDs) },
+            onAdd: { id in config.addAgent(id, defaultActiveIDs: defaultActiveIDs) },
+            onReset: { config.clearAgentSelection() }
         )
     }
 
-    private var customModelsBlock: some View {
+    private var managedVendorsBlock: some View {
+        let activeLimits = !DesktopWidgetController.shared.limits.isEmpty
+            ? DesktopWidgetController.shared.limits
+            : (!Store.shared.limits.isEmpty ? Store.shared.limits : limits)
         let activeBalances = !DesktopWidgetController.shared.balances.isEmpty
             ? DesktopWidgetController.shared.balances
-            : balances
-        let choices = DesktopWidgetDataBuilder.availableModelChoices(
+            : (!Store.shared.balances.isEmpty ? Store.shared.balances : balances)
+        let choices = DesktopWidgetDataBuilder.availableVendorChoices(
+            limits: activeLimits,
             balances: activeBalances,
-            usage30d: usage30d,
+            usage: Store.shared.usage,
             providers: catalog.providers,
             info: catalog.info,
-            selectedIDs: config.selectedModels,
-            order: config.modelOrder
+            selectedIDs: config.selectedVendors,
+            order: config.vendorOrder
         )
         let defaultActiveIDs = choices.filter(\.defaultActive).map(\.id)
-        let checkedCount = choices.filter { config.isSelected($0.id, defaultActiveIDs: defaultActiveIDs) }.count
-        let isCustomized = config.hasCustomModels || !config.modelOrder.isEmpty
-        let statusNote = choices.isEmpty
-            ? L("Add models on the Providers page to display them here")
-            : L("\(checkedCount) models shown · Drag ≡ up or down to change display order")
+        let shownIDs = config.shownVendorIDs(defaultActiveIDs: defaultActiveIDs)
+        let choiceByID = Dictionary(choices.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let shownItems = shownIDs.compactMap { choiceByID[$0] }
+        let shownSet = Set(shownIDs)
+        let availableToAdd = choices.filter { !shownSet.contains($0.id) }
+        let isCustomized = config.hasCustomVendors || !config.vendorOrder.isEmpty
 
-        return DesktopWidgetReorderableChecklistSection(
-            title: L("Added models order"),
-            statusNote: statusNote,
+        return DesktopWidgetManagedListSection(
+            title: L("Models"),
+            emptyText: L("No custom models added yet"),
             isCustomized: isCustomized,
-            searchPrompt: L("Filter added models…"),
-            emptyText: L("No custom models added yet. Add a provider and its models on the Providers page first."),
-            choices: choices,
-            searchText: $modelSearch,
-            isChecked: { id in config.isSelected(id, defaultActiveIDs: defaultActiveIDs) },
-            onToggle: { id, rowOrder in
-                config.toggle(id, defaultActiveIDs: defaultActiveIDs, currentRowOrder: rowOrder)
-            },
-            onReorder: { newOrder in
-                config.reorderModels(newOrder)
-            },
-            onReset: {
-                config.clearModelSelection()
-            }
+            shownItems: shownItems,
+            availableToAdd: availableToAdd,
+            onRemove: { id in config.removeVendor(id, defaultActiveIDs: defaultActiveIDs) },
+            onAdd: { id in config.addVendor(id, defaultActiveIDs: defaultActiveIDs) },
+            onReset: { config.clearVendorSelection() }
         )
     }
 
     private func widgetSettingRow<Control: View>(
         title: String,
-        subtitle: String,
         @ViewBuilder control: () -> Control
     ) -> some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.ui(1, .medium)).foregroundStyle(Ink.fg)
-                Text(subtitle).font(.ui(0.846)).foregroundStyle(Ink.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
+        HStack(alignment: .center, spacing: 14) {
+            Text(title)
+                .font(.ui(0.962, .medium))
+                .foregroundStyle(Ink.fg)
+            Spacer(minLength: 10)
             control()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7.5)
     }
 
     private func loadChoicesCatalog() async {
-        async let storeRefresh: Void = Store.shared.refresh()
-        async let usageFetch = try? API.get("/usage?period=30d", as: UsageReport.self)
-        let (_, usageReport) = await (storeRefresh, usageFetch)
+        await Store.shared.refresh()
         if Task.isCancelled { return }
         if catalog.info == nil {
             _ = try? await catalog.loadInfo()
         }
         limits = Store.shared.limits
         balances = Store.shared.balances
-        if let usageReport { usage30d = usageReport }
     }
 }
 
-private struct DesktopWidgetReorderableChecklistSection: View {
+private struct DesktopWidgetManagedListSection: View {
     let title: String
-    let statusNote: String
-    let isCustomized: Bool
-    let searchPrompt: String
     let emptyText: String
-    let choices: [DesktopWidgetChoice]
-    @Binding var searchText: String
-    let isChecked: (String) -> Bool
-    let onToggle: (String, [String]) -> Void
-    let onReorder: ([String]) -> Void
+    let isCustomized: Bool
+    let shownItems: [DesktopWidgetChoice]
+    let availableToAdd: [DesktopWidgetChoice]
+    let onRemove: (String) -> Void
+    let onAdd: (String) -> Void
     let onReset: () -> Void
 
-    @State private var items: [DesktopWidgetChoice] = []
-    @State private var reordering = Reordering<DesktopWidgetChoice>()
-
-    private static let maxListedItems = 24
-    private static let itemCountNeedingSearch = 6
-
-    private var query: String {
-        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
-    private var displayRankByCheckedID: [String: Int] {
-        var rankByID: [String: Int] = [:]
-        for item in items where isChecked(item.id) {
-            rankByID[item.id] = rankByID.count + 1
-        }
-        return rankByID
-    }
+    @State private var isAddExpanded = false
 
     var body: some View {
-        let isFiltering = !query.isEmpty
-        let displayed: [DesktopWidgetChoice] = isFiltering
-            ? items.filter { item in
-                item.title.lowercased().contains(query)
-                    || item.subtitle.lowercased().contains(query)
-                    || item.id.lowercased().contains(query)
-            }
-            : Array(items.prefix(Self.maxListedItems))
-        let rankByID = displayRankByCheckedID
-
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.ui(1, .medium)).foregroundStyle(Ink.fg)
-                    Text(statusNote)
-                        .font(.ui(0.846))
-                        .foregroundStyle(isCustomized ? Ink.data : Ink.muted)
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                Text(title)
+                    .font(.ui(0.962, .medium))
+                    .foregroundStyle(Ink.fg)
                 Spacer(minLength: 8)
                 if isCustomized {
                     Button(L("Reset default")) {
-                        onReset()
+                        withAnimation(Panel.disclosureSpring) {
+                            onReset()
+                            if availableToAdd.isEmpty { isAddExpanded = false }
+                        }
                     }
                     .buttonStyle(Secondary())
                     .controlSize(.small)
                 }
             }
 
-            if items.count > Self.itemCountNeedingSearch {
-                TextField(searchPrompt, text: $searchText)
-                    .textFieldStyle(Field())
-            }
-
-            if choices.isEmpty {
+            if shownItems.isEmpty && availableToAdd.isEmpty {
                 Text(emptyText)
                     .font(.ui(0.846))
                     .foregroundStyle(Ink.muted)
-                    .padding(.vertical, 4)
-            } else if displayed.isEmpty {
-                Text(L("No matching items."))
-                    .font(.ui(0.846))
-                    .foregroundStyle(Ink.muted)
-                    .padding(.vertical, 4)
-            } else if isFiltering {
-                VStack(spacing: 0) {
-                    ForEach(Array(displayed.prefix(Self.maxListedItems).enumerated()), id: \.element.id) { index, item in
-                        if index > 0 { RowDivider(inset: 38) }
-                        DesktopWidgetReorderRow(
+                    .padding(.vertical, 2)
+            } else {
+                VStack(spacing: 1) {
+                    ForEach(shownItems) { item in
+                        DesktopWidgetManagedRow(
                             item: item,
-                            checked: isChecked(item.id),
-                            rank: rankByID[item.id],
-                            canDrag: false,
-                            onToggle: { onToggle(item.id, items.map(\.id)) }
+                            actionSymbol: "minus.circle.fill",
+                            actionColor: Ink.bad,
+                            actionTip: L("Remove \(item.title)")
+                        ) {
+                            withAnimation(Panel.disclosureSpring) {
+                                onRemove(item.id)
+                            }
+                        }
+                    }
+
+                    if !availableToAdd.isEmpty {
+                        Button {
+                            withAnimation(Panel.disclosureSpring) {
+                                isAddExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 14.5, weight: .medium))
+                                    .foregroundStyle(Ink.ok)
+                                Text(L("Add…"))
+                                    .font(.ui(0.923, .medium))
+                                    .foregroundStyle(Ink.fg)
+                                Spacer(minLength: 8)
+                                Text("\(availableToAdd.count)")
+                                    .font(.ui(0.808, .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Ink.muted)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Ink.muted)
+                                    .rotationEffect(.degrees(isAddExpanded ? 90 : 0))
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6.5)
+                            .contentShape(.rect)
+                            .hoverFill(Ink.hover, radius: 7)
+                        }
+                        .buttonStyle(.plain)
+
+                        VStack(spacing: 1) {
+                            ForEach(availableToAdd) { candidate in
+                                DesktopWidgetManagedRow(
+                                    item: candidate,
+                                    actionSymbol: "plus.circle.fill",
+                                    actionColor: Ink.ok,
+                                    actionTip: L("Add \(candidate.title)")
+                                ) {
+                                    withAnimation(Panel.disclosureSpring) {
+                                        onAdd(candidate.id)
+                                    }
+                                }
+                            }
+                        }
+                        .modifier(
+                            CardSlotEffect(
+                                progress: isAddExpanded ? 1 : 0,
+                                lateralOffset: 0,
+                                verticalOffset: isAddExpanded ? 0 : -4,
+                                scale: 1,
+                                clipsWhenOpen: true
+                            )
                         )
                     }
                 }
-                .bg(Ink.control, in: .rect(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Ink.edge, lineWidth: 0.5))
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(items.prefix(Self.maxListedItems).enumerated()), id: \.element.id) { index, item in
-                        VStack(spacing: 0) {
-                            if index > 0 { RowDivider(inset: 38) }
-                            DesktopWidgetReorderRow(
-                                item: item,
-                                checked: isChecked(item.id),
-                                rank: rankByID[item.id],
-                                canDrag: items.count > 1,
-                                onToggle: { onToggle(item.id, items.map(\.id)) }
-                            )
-                        }
-                        .reorderable(item, of: $items, in: reordering) { newOrder in
-                            onReorder(newOrder.map(\.id))
-                        }
-                    }
-                }
+                .padding(3)
                 .bg(Ink.control, in: .rect(cornerRadius: 9))
                 .clipShape(.rect(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Ink.edge, lineWidth: 0.5))
-
-                if items.count > Self.maxListedItems {
-                    let more = items.count - Self.maxListedItems
-                    Text(L("\(more) more items — use the filter above to narrow down"))
-                        .font(.ui(0.808))
-                        .foregroundStyle(Ink.muted)
+                .onChange(of: availableToAdd.isEmpty) { _, isEmpty in
+                    if isEmpty && isAddExpanded {
+                        isAddExpanded = false
+                    }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .onAppear {
-            items = choices
-        }
-        .onChange(of: choices) { _, newChoices in
-            if items != newChoices {
-                items = newChoices
-            }
-        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7.5)
     }
 }
 
-private struct DesktopWidgetReorderRow: View {
+private struct DesktopWidgetManagedRow: View {
     let item: DesktopWidgetChoice
-    let checked: Bool
-    let rank: Int?
-    let canDrag: Bool
-    let onToggle: () -> Void
+    let actionSymbol: String
+    let actionColor: Color
+    let actionTip: String
+    let onAction: () -> Void
 
     var body: some View {
-        HStack(spacing: 9) {
-            Button(action: onToggle) {
-                HStack(spacing: 7) {
-                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(checked ? Ink.data : Ink.muted)
-                        .frame(width: 18)
+        HStack(spacing: 10) {
+            Logo(icon: item.logo, title: item.title, size: 17, bare: true)
 
-                    if let rank {
-                        Text("\(rank)")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(Ink.data)
-                            .frame(width: 18, height: 18)
-                            .bg(Ink.data.opacity(0.14), in: .rect(cornerRadius: 5))
-                    } else {
-                        Text("–")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(Ink.faint)
-                            .frame(width: 18, height: 18)
-                    }
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            Logo(icon: item.logo, title: item.title, size: 18, bare: true)
-                .opacity(checked ? 1.0 : 0.55)
-
-            VStack(alignment: .leading, spacing: 1.5) {
-                Text(item.title)
-                    .font(.ui(0.923, .medium))
-                    .foregroundStyle(checked ? Ink.fg : Ink.muted)
-                    .lineLimit(1)
-                Text(item.subtitle)
-                    .font(.ui(0.808))
-                    .foregroundStyle(Ink.muted)
-                    .lineLimit(1)
-            }
-            .contentShape(.rect)
-            .onTapGesture(perform: onToggle)
+            Text(item.title)
+                .font(.ui(0.923, .medium))
+                .foregroundStyle(Ink.fg)
+                .lineLimit(1)
 
             Spacer(minLength: 8)
 
-            if let badge = item.badge {
-                Tag(text: badge, accent: checked, faint: !checked)
-            }
-
-            if canDrag {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Ink.muted)
+            Button(action: onAction) {
+                Image(systemName: actionSymbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(actionColor)
                     .frame(width: 24, height: 24)
                     .contentShape(.rect)
-                    .help(L("Drag up or down to change order"))
             }
+            .buttonStyle(.plain)
+            .help(actionTip)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5.5)
         .contentShape(.rect)
-        .hoverFill(Ink.hover, radius: 7)
+        .hoverFill(Ink.hover, radius: 6)
     }
 }

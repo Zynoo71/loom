@@ -264,7 +264,7 @@ struct BrandMark: View {
 
     var body: some View {
         let glow = live ? Store.shared.glow : nil
-        SwiftUI.Image(nsImage: Mark.image(points: size, lit: glow.map { Mark.lit(seconds: $0.seconds, dim: $0.dim) }))
+        SwiftUI.Image(nsImage: Mark.image(points: size, glow: glow))
             .renderingMode(.template)
             .foregroundStyle(Ink.fg)
             .frame(width: size, height: size)

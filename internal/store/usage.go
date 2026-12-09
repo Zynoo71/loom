@@ -21,8 +21,13 @@ const (
 var Periods = []Period{Today, Week, Month}
 
 const (
-	daysInWeekPeriod  = 7
-	daysInMonthPeriod = 30
+	daysInWeekPeriod    = 7
+	daysInMonthPeriod   = 30
+	hoursInDay          = 24
+	todayGridRows       = 7
+	todayPMRowOffset    = 4
+	hoursPerHalfDay     = 12
+	minutesPerTodayCell = 20
 
 	PayAsYouGoBilling = "pay-as-you-go"
 	PlanBilling       = "plan"
@@ -85,8 +90,10 @@ type Group struct {
 	Agent    string `json:"agent,omitempty"`    // set when grouping by client, and the client is a known agent
 	Logo     string `json:"logo,omitempty"`     // the client's (ClientLogo)
 	Totals
-	Models []Group  `json:"models,omitempty"` // a direct agent's (package direct), the dearest first
-	Series []Totals `json:"series,omitempty"` // a direct agent's, in the report's series' buckets
+	Models []Group    `json:"models,omitempty"` // a direct agent's (package direct), the dearest first
+	Series []Totals   `json:"series,omitempty"` // a direct agent's, in the report's series' buckets
+	Hours  [][]Totals `json:"hours,omitempty"`
+	Grid   [][]Totals `json:"grid,omitempty"`
 }
 
 // Point is one bucket of the time series; a bucket without calls still gets a point.
@@ -109,6 +116,7 @@ type Report struct {
 	Direct    []Group    `json:"direct"`  // by agent: what they called their own services for, not through Loom (package direct)
 	Series    []Point    `json:"series"`
 	Hours     [][]Totals `json:"hours,omitempty"` // 7d and 30d: by weekday, Monday first, then by hour of the day
+	Grid      [][]Totals `json:"grid,omitempty"`
 }
 
 func (r Report) BucketStarts() []time.Time {
@@ -140,6 +148,35 @@ func (r Report) SeriesWithDirect() []Totals {
 		}
 	}
 	return everything
+}
+
+func (r Report) HoursWithDirect() [][]Totals {
+	return mergeDirectMatrices(r.Hours, r.Direct, func(agent Group) [][]Totals { return agent.Hours })
+}
+
+func (r Report) GridWithDirect() [][]Totals {
+	return mergeDirectMatrices(r.Grid, r.Direct, func(agent Group) [][]Totals { return agent.Grid })
+}
+
+func mergeDirectMatrices(base [][]Totals, directGroups []Group, pick func(Group) [][]Totals) [][]Totals {
+	if len(base) == 0 {
+		return nil
+	}
+	merged := emptyTotalsMatrix(len(base), len(base[0]))
+	for row := range base {
+		for col := range base[row] {
+			merged[row][col].Merge(base[row][col])
+		}
+	}
+	for _, agent := range directGroups {
+		matrix := pick(agent)
+		for row := 0; row < len(merged) && row < len(matrix); row++ {
+			for col := 0; col < len(merged[row]) && col < len(matrix[row]); col++ {
+				merged[row][col].Merge(matrix[row][col])
+			}
+		}
+	}
+	return merged
 }
 
 type callRow struct {
@@ -199,7 +236,12 @@ func (s *Store) Usage(ctx context.Context, period Period, now time.Time) (Report
 			provider.Series[i].add(call)
 		}
 		if report.Hours != nil {
-			report.Hours[mondayFirstIndex(call.at.Weekday())][call.at.Hour()].add(call)
+			report.Hours[MondayFirstWeekday(call.at.Weekday())][call.at.Hour()].add(call)
+		}
+		if report.Grid != nil {
+			if row, col, ok := GridCell(period, report.Since, call.at); ok {
+				report.Grid[row][col].add(call)
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -224,6 +266,7 @@ func emptyReport(period Period, now time.Time) (Report, error) {
 			start := time.Date(now.Year(), now.Month(), now.Day(), hour, 0, 0, 0, now.Location())
 			report.Series = append(report.Series, Point{Label: start.Format("15:00"), Time: start, Totals: newTotals()})
 		}
+		report.Grid = EmptyGrid(period)
 	case Week, Month:
 		days := daysInWeekPeriod
 		if period == Month {
@@ -234,26 +277,57 @@ func emptyReport(period Period, now time.Time) (Report, error) {
 			start := report.Since.AddDate(0, 0, i)
 			report.Series = append(report.Series, Point{Label: start.Format("01-02"), Time: start, Totals: newTotals()})
 		}
-		report.Hours = emptyHoursByWeekday()
+		report.Hours = EmptyHoursByWeekday()
 	default:
 		return Report{}, fmt.Errorf("unknown period %q; choose one of: today, 7d, 30d", period)
 	}
 	return report, nil
 }
 
-func emptyHoursByWeekday() [][]Totals {
-	const daysInWeek, hoursInDay = 7, 24
-	hoursByWeekday := make([][]Totals, daysInWeek)
-	for weekday := range hoursByWeekday {
-		hoursByWeekday[weekday] = make([]Totals, hoursInDay)
-		for hour := range hoursByWeekday[weekday] {
-			hoursByWeekday[weekday][hour] = newTotals()
-		}
-	}
-	return hoursByWeekday
+func EmptyHoursByWeekday() [][]Totals {
+	return emptyTotalsMatrix(daysInWeekPeriod, hoursInDay)
 }
 
-func mondayFirstIndex(weekday time.Weekday) int {
+func EmptyGrid(period Period) [][]Totals {
+	if period == Today {
+		return emptyTotalsMatrix(todayGridRows, hoursInDay)
+	}
+	return nil
+}
+
+func emptyTotalsMatrix(rows, cols int) [][]Totals {
+	matrix := make([][]Totals, rows)
+	for row := range matrix {
+		matrix[row] = make([]Totals, cols)
+		for col := range matrix[row] {
+			matrix[row][col] = newTotals()
+		}
+	}
+	return matrix
+}
+
+func GridCell(period Period, since time.Time, at time.Time) (row, col int, ok bool) {
+	if period != Today {
+		return 0, 0, false
+	}
+	local := at.In(since.Location())
+	if local.Before(since) {
+		return 0, 0, false
+	}
+	y1, m1, d1 := since.Date()
+	y2, m2, d2 := local.Date()
+	if y1 != y2 || m1 != m2 || d1 != d2 {
+		return 0, 0, false
+	}
+	col = local.Hour()
+	subRow := local.Minute() / minutesPerTodayCell
+	if local.Hour() < hoursPerHalfDay {
+		return subRow, col, true
+	}
+	return todayPMRowOffset + subRow, col, true
+}
+
+func MondayFirstWeekday(weekday time.Weekday) int {
 	return (int(weekday) + 6) % 7
 }
 

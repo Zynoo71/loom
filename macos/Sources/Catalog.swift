@@ -24,6 +24,7 @@ import SwiftUI
     var cliStatusByCommand: [String: CLIStatus] = [:]
 
     func remember(_ providers: [Provider]) {
+        guard providers != self.providers else { return }
         self.providers = providers
         logos = Dictionary(uniqueKeysWithValues: providers.map { ($0.id, Logos.provider($0) ?? "") })
         keyNotes = Dictionary(uniqueKeysWithValues: providers.map { provider in

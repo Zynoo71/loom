@@ -7,11 +7,9 @@ import SwiftUI
 
     var limits: [Limit] { Store.shared.limits }
     var balances: [Limit] { Store.shared.balances }
-    var usage: UsageReport? {
-        DesktopWidgetConfig.shared.period == .today ? Store.shared.usage : customPeriodUsage
-    }
+    var usage: UsageReport? { Store.shared.usage }
     var info: Info? { Catalog.shared.info }
-    var agentsShown: [AgentShown] = []
+    var isCustomizationDialogPresented = false
     var isOffline: Bool {
         Store.shared.answering == false || (Store.shared.error != nil && Store.shared.limits.isEmpty && Store.shared.usage == nil)
     }
@@ -19,20 +17,50 @@ import SwiftUI
     var isHovering = false
     var updatedAt = Date.now
 
-    private var customPeriodUsage: UsageReport?
-
+    @ObservationIgnored var scrollViewport: CGRect = .null
+    @ObservationIgnored private var cardFrames: [String: CGRect] = [:]
     @ObservationIgnored private var window: DesktopWidgetWindow?
+    @ObservationIgnored private weak var widgetCanvas: PanelCanvasView?
+    @ObservationIgnored private weak var widgetShadow: PanelShadowView?
     @ObservationIgnored private weak var glassView: DraggableGlassView?
+    @ObservationIgnored private weak var widgetContainer: TopPinnedHostContainer?
     @ObservationIgnored private var refreshLoop: Task<Void, Never>?
+    @ObservationIgnored var refreshesWhileVisible = true
     @ObservationIgnored private var hoverExitTask: Task<Void, Never>?
     @ObservationIgnored private var moveObserver: NSObjectProtocol?
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
     @ObservationIgnored private var isPlacingFrame = false
+    @ObservationIgnored private var isResizingGlass = false
+    @ObservationIgnored private var pendingGlassSize: CGSize?
     @ObservationIgnored private var lastFittedSize: CGSize = .zero
 
     private static let screenMargin: CGFloat = 8
     private static let defaultInsetFromScreenCorner: CGFloat = 20
     private static let screenWithoutDisplays = NSRect(x: 0, y: 0, width: 1440, height: 900)
+    private static let widgetCornerRadius: CGFloat = 16
+    private static let shadowHorizontalPad: CGFloat = 28
+    private static let shadowTopPad: CGFloat = 20
+    private static let shadowBottomPad: CGFloat = 36
+    private static let maxGlassWidth: CGFloat = DesktopWidgetSize.detailed.width
+    private static let maxGlassHeight: CGFloat = 960
+    private static let canvasSize = CGSize(
+        width: maxGlassWidth + shadowHorizontalPad * 2,
+        height: shadowTopPad + maxGlassHeight + shadowBottomPad
+    )
+
+    var visibleGlassScreenFrame: NSRect {
+        guard let window else { return .zero }
+        let pillSize = lastFittedSize.width > 0
+            ? lastFittedSize
+            : CGSize(width: DesktopWidgetConfig.shared.size.width, height: 160)
+        let pillMinX = window.frame.minX + Self.shadowHorizontalPad
+        let pillMaxY = window.frame.maxY - Self.shadowTopPad
+        return NSRect(x: pillMinX, y: pillMaxY - pillSize.height, width: pillSize.width, height: pillSize.height)
+    }
+
+    var currentGlassFrameInCanvas: NSRect {
+        glassView?.frame ?? .zero
+    }
 
     func startIfEnabled() {
         syncVisibility()
@@ -56,9 +84,7 @@ import SwiftUI
 
     func repositionForSizeChange() {
         guard let window, window.isVisible else { return }
-        let targetWidth = DesktopWidgetConfig.shared.size.width
-        let height = lastFittedSize.height > 0 ? lastFittedSize.height : window.frame.height
-        place(CGSize(width: targetWidth, height: height), force: true)
+        glassView?.layoutSubtreeIfNeeded()
     }
 
     func setHovering(_ hovering: Bool) {
@@ -74,7 +100,7 @@ import SwiftUI
                 try? await Task.sleep(for: .milliseconds(90))
                 guard !Task.isCancelled, let self else { return }
                 if let window = self.window, window.isVisible {
-                    if NSEvent.pressedMouseButtons != 0 || NSMouseInRect(NSEvent.mouseLocation, window.frame, false) {
+                    if NSEvent.pressedMouseButtons != 0 || NSMouseInRect(NSEvent.mouseLocation, self.visibleGlassScreenFrame, false) {
                         return
                     }
                 }
@@ -88,23 +114,11 @@ import SwiftUI
         guard let window else { return }
         let opacity = DesktopWidgetConfig.clampedOpacity(DesktopWidgetConfig.shared.opacity)
         if let glass = glassView {
-            if opacity >= 0.85 {
-                glass.style = .regular
-                let lightAlpha = 0.16 + ((opacity - 0.85) / 0.15) * 0.28
-                glass.tintColor = NSColor(name: nil) { a in
-                    a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                        ? NSColor.black.withAlphaComponent(0.08)
-                        : NSColor.windowBackgroundColor.withAlphaComponent(lightAlpha)
-                }
-            } else {
-                glass.style = .clear
-                let lightAlpha = max(0, (opacity - 0.30) * 0.26)
-                glass.tintColor = NSColor(name: nil) { a in
-                    if a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
-                        return .clear
-                    }
-                    return lightAlpha > 0.005 ? NSColor.windowBackgroundColor.withAlphaComponent(lightAlpha) : .clear
-                }
+            glass.style = .regular
+            glass.tintColor = NSColor(name: nil) { a in
+                a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    ? NSColor.black.withAlphaComponent(0.08)
+                    : NSColor.white.withAlphaComponent(0.06)
             }
         }
         let targetAlpha = isHovering ? max(opacity, 0.94) : opacity
@@ -121,59 +135,150 @@ import SwiftUI
     func resetPosition() {
         DesktopWidgetConfig.shared.clearSavedPosition()
         guard let window else { return }
-        let size = window.frame.size
+        let pillWidth = lastFittedSize.width > 0 ? lastFittedSize.width : DesktopWidgetConfig.shared.size.width
         let topRight = defaultTopRight()
         DesktopWidgetConfig.shared.saveTopRight(topRight)
-        let origin = CGPoint(x: topRight.x - size.width, y: topRight.y - size.height)
+        let target = windowFrame(forPillLeft: round(topRight.x - pillWidth), pillTop: round(topRight.y))
         isPlacingFrame = true
         NSAnimationContext.runAnimationGroup { animation in
             animation.duration = 0.22
-            window.animator().setFrame(NSRect(origin: origin, size: size), display: true)
+            window.animator().setFrame(target, display: true)
         } completionHandler: {
             MainActor.assumeIsolated { self.isPlacingFrame = false }
         }
         window.orderFrontRegardless()
     }
 
-    func place(_ size: CGSize, force: Bool = false) {
-        guard let window, size.width > 0, size.height > 0 else { return }
-        guard force || abs(size.width - lastFittedSize.width) > 0.5 || abs(size.height - lastFittedSize.height) > 0.5 else {
-            return
-        }
-        lastFittedSize = size
+    func presentCustomizationDialog() {
+        isCustomizationDialogPresented = true
+    }
 
-        let anchor = resolvedTopRight(for: size)
-        let center = NSPoint(x: anchor.x - size.width / 2, y: anchor.y - size.height / 2)
-        let screen = (NSScreen.screens.first { $0.frame.insetBy(dx: -40, dy: -40).contains(center) }
-            ?? NSScreen.main)?.visibleFrame
-            ?? Self.screenWithoutDisplays
+    func dismissCustomizationDialog() {
+        isCustomizationDialogPresented = false
+    }
 
-        let margin = Self.screenMargin
-        let x = min(max(anchor.x - size.width, screen.minX + margin), max(screen.minX + margin, screen.maxX - size.width - margin))
-        let y = min(max(anchor.y - size.height, screen.minY + margin), max(screen.minY + margin, screen.maxY - size.height - margin))
-        let target = NSRect(x: x, y: y, width: size.width, height: size.height)
-        isPlacingFrame = true
-        if !force && window.isVisible && abs(window.frame.height - size.height) > 0.5 && abs(window.frame.width - size.width) < 1.0 {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.34
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                window.animator().setFrame(target, display: true)
-            } completionHandler: {
-                MainActor.assumeIsolated { self.isPlacingFrame = false }
-            }
+    func requestCustomizationPopover() {
+        presentCustomizationDialog()
+    }
+
+    func setCardFrame(_ frame: CGRect, for id: String) {
+        if frame.width > 0 && frame.height > 0 {
+            cardFrames[id] = frame
         } else {
-            window.setFrame(target, display: true)
-            isPlacingFrame = false
+            cardFrames.removeValue(forKey: id)
         }
     }
 
-    func refreshPeriodUsageIfNeeded() async {
-        let period = DesktopWidgetConfig.shared.period
-        guard period != .today else { return }
-        if let report = try? await API.get("/usage?period=\(period.rawValue)", as: UsageReport.self), !Task.isCancelled {
-            customPeriodUsage = report
-            updatedAt = .now
+    func clearCardFrame(for id: String) {
+        cardFrames.removeValue(forKey: id)
+    }
+
+    func clearAllCardFrames() {
+        cardFrames.removeAll()
+        scrollViewport = .null
+    }
+
+    func isCardArea(at topLeftPoint: CGPoint) -> Bool {
+        if !scrollViewport.isNull && !scrollViewport.contains(topLeftPoint) {
+            return false
         }
+        return cardFrames.values.contains { $0.contains(topLeftPoint) }
+    }
+
+    func updateContentSize(_ size: CGSize, forceWindowPlacement: Bool = false) {
+        guard let window, size.width > 0, size.height > 0 else { return }
+        let scale = max(1, window.backingScaleFactor)
+        let width = (size.width * scale).rounded() / scale
+        let height = min((size.height * scale).rounded() / scale, Self.maxGlassHeight)
+        let snappedSize = CGSize(width: width, height: height)
+        let widthChanged = lastFittedSize.width <= 0 || abs(snappedSize.width - lastFittedSize.width) > 0.5
+        let heightGrew = snappedSize.height > lastFittedSize.height
+        let glassSizeDiffers = glassView.map { $0.frame.size != snappedSize } ?? false
+        guard forceWindowPlacement || snappedSize != lastFittedSize || glassSizeDiffers else { return }
+        lastFittedSize = snappedSize
+        resizeGlass(snappedSize)
+
+        if forceWindowPlacement || widthChanged {
+            placeWindow(forPillSize: snappedSize, force: true)
+        } else if heightGrew {
+            let pillFrame = visibleGlassScreenFrame
+            let screen = activeScreenVisibleFrame(for: pillFrame)
+            if pillFrame.minY < screen.minY + Self.screenMargin {
+                placeWindow(forPillSize: snappedSize, force: true)
+            }
+        }
+    }
+
+    private func resizeGlass(_ pillSize: CGSize) {
+        guard let glassView, pillSize.width > 0, pillSize.height > 0 else { return }
+        if isResizingGlass {
+            pendingGlassSize = pillSize
+            return
+        }
+        isResizingGlass = true
+        defer { isResizingGlass = false }
+        var nextSize: CGSize? = pillSize
+        while let target = nextSize {
+            pendingGlassSize = nil
+            let pillRect = NSRect(
+                x: Self.shadowHorizontalPad,
+                y: Self.shadowTopPad,
+                width: target.width,
+                height: target.height
+            )
+            if glassView.frame != pillRect {
+                NSAnimationContext.beginGrouping()
+                NSAnimationContext.current.allowsImplicitAnimation = false
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                glassView.frame = pillRect
+                glassView.layoutSubtreeIfNeeded()
+                let containerBounds = widgetContainer?.superview?.bounds ?? NSRect(origin: .zero, size: pillRect.size)
+                if widgetContainer?.frame != containerBounds { widgetContainer?.frame = containerBounds }
+                widgetShadow?.updatePill(rect: pillRect, cornerRadius: Self.widgetCornerRadius)
+                CATransaction.commit()
+                NSAnimationContext.endGrouping()
+            }
+            nextSize = pendingGlassSize
+        }
+    }
+
+    private func windowFrame(forPillLeft pillLeft: CGFloat, pillTop: CGFloat) -> NSRect {
+        NSRect(
+            x: pillLeft - Self.shadowHorizontalPad,
+            y: pillTop + Self.shadowTopPad - Self.canvasSize.height,
+            width: Self.canvasSize.width,
+            height: Self.canvasSize.height
+        )
+    }
+
+    private func activeScreen(for pillRect: NSRect) -> NSScreen? {
+        let center = NSPoint(x: pillRect.midX, y: pillRect.midY)
+        return NSScreen.screens.first { $0.frame.insetBy(dx: -40, dy: -40).contains(center) }
+            ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
+    private func activeScreenVisibleFrame(for pillRect: NSRect) -> NSRect {
+        activeScreen(for: pillRect)?.visibleFrame ?? Self.screenWithoutDisplays
+    }
+
+    private func placeWindow(forPillSize pillSize: CGSize, force: Bool = false) {
+        guard let window, pillSize.width > 0, pillSize.height > 0 else { return }
+        let width = ceil(pillSize.width)
+        let height = ceil(pillSize.height)
+        let anchor = resolvedTopRight(for: CGSize(width: width, height: height))
+        let provisionalRect = NSRect(x: anchor.x - width, y: anchor.y - height, width: width, height: height)
+        let screen = activeScreenVisibleFrame(for: provisionalRect)
+
+        let margin = Self.screenMargin
+        let pillLeft = round(min(max(anchor.x - width, screen.minX + margin), max(screen.minX + margin, screen.maxX - width - margin)))
+        let pillBottom = round(min(max(round(anchor.y) - height, screen.minY + margin), max(screen.minY + margin, screen.maxY - height - margin)))
+        let pillTop = pillBottom + height
+        let target = windowFrame(forPillLeft: pillLeft, pillTop: pillTop)
+        guard force || window.frame != target else { return }
+        isPlacingFrame = true
+        window.setFrame(target, display: true)
+        isPlacingFrame = false
     }
 
     func refresh(fresh: Bool = false) async {
@@ -181,44 +286,75 @@ import SwiftUI
         defer { if fresh { refreshing = false } }
 
         await Store.shared.refresh(fresh: fresh)
-        if Task.isCancelled { return }
-
-        if fresh || Catalog.shared.info == nil {
-            _ = try? await Catalog.shared.loadInfo()
-        }
-        if fresh || agentsShown.isEmpty { await reloadAgentsShown() }
-        await refreshPeriodUsageIfNeeded()
-        updatedAt = .now
-    }
-
-    func reloadAgentsShown() async {
-        if let shownAgents = try? await API.get("/config/agents", as: AgentShown.List.self), !Task.isCancelled {
-            agentsShown = shownAgents.agents
-            updatedAt = .now
-        }
     }
 
     private func showWindow() {
-        let initialWidth = DesktopWidgetConfig.shared.size.width
-        let initialSize = CGSize(width: initialWidth, height: 160)
-        let anchor = resolvedTopRight(for: initialSize)
-        let initialRect = NSRect(x: anchor.x - initialSize.width, y: anchor.y - initialSize.height, width: initialSize.width, height: initialSize.height)
+        let measureHost = NSHostingView(rootView: DesktopWidgetRootView().fixedSize())
+        measureHost.safeAreaRegions = []
+        let rawInitial = measureHost.fittingSize
+        let initialPillSize = CGSize(
+            width: max(DesktopWidgetConfig.shared.size.width, ceil(rawInitial.width)),
+            height: max(72, ceil(rawInitial.height))
+        )
+        let anchor = resolvedTopRight(for: initialPillSize)
+        let initialWindowRect = windowFrame(
+            forPillLeft: round(anchor.x - initialPillSize.width),
+            pillTop: round(anchor.y)
+        )
 
-        let widgetWindow = window ?? DesktopWidgetWindow(contentRect: initialRect)
+        let widgetWindow = window ?? DesktopWidgetWindow(contentRect: initialWindowRect)
         if window == nil {
             let root = DesktopWidgetRootView()
                 .fixedSize()
                 .onGeometryChange(for: CGSize.self, of: \.size) { [weak self] contentSize in
-                    self?.place(contentSize)
+                    self?.updateContentSize(contentSize)
                 }
-            let host = DraggableHostingView(rootView: root)
+                .frame(width: Self.maxGlassWidth, height: Self.maxGlassHeight, alignment: .topLeading)
+            let host = NSHostingView(rootView: root)
             host.safeAreaRegions = []
-            let glass = DraggableGlassView()
-            glass.contentView = host
-            widgetWindow.contentView = glass
+            host.sizingOptions = []
+            host.autoresizingMask = []
+            host.frame = NSRect(x: 0, y: 0, width: Self.maxGlassWidth, height: Self.maxGlassHeight)
+
+            let canvas = PanelCanvasView(frame: NSRect(origin: .zero, size: Self.canvasSize))
+            let shadow = PanelShadowView(frame: canvas.bounds)
+            let initialPillRect = NSRect(
+                x: Self.shadowHorizontalPad,
+                y: Self.shadowTopPad,
+                width: initialPillSize.width,
+                height: initialPillSize.height
+            )
+            let container = TopPinnedHostContainer(frame: NSRect(origin: .zero, size: initialPillSize))
+            container.autoresizingMask = []
+            container.addSubview(host)
+
+            let glass = DraggableGlassView(frame: initialPillRect)
+            glass.autoresizingMask = []
+            glass.cornerRadius = Self.widgetCornerRadius
+            glass.style = .regular
+            glass.contentView = container
+            shadow.updatePill(rect: initialPillRect, cornerRadius: Self.widgetCornerRadius)
+
+            canvas.addSubview(shadow)
+            canvas.addSubview(glass)
+            canvas.glassView = glass
+
+            widgetWindow.contentView = canvas
+            widgetWindow.glassView = glass
+            widgetWindow.hostView = host
+            widgetWindow.onWindowDragFinished = { [weak self, weak widgetWindow] in
+                guard let self, let widgetWindow else { return }
+                let pillFrame = self.visibleGlassScreenFrame
+                let screen = self.activeScreen(for: pillFrame) ?? widgetWindow.screen
+                DesktopWidgetConfig.shared.saveFrame(pillFrame, screen: screen)
+            }
+
+            self.widgetCanvas = canvas
+            self.widgetShadow = shadow
             self.glassView = glass
+            self.widgetContainer = container
             window = widgetWindow
-            place(host.fittingSize, force: true)
+            updateContentSize(initialPillSize, forceWindowPlacement: true)
 
             moveObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didMoveNotification,
@@ -226,8 +362,10 @@ import SwiftUI
                 queue: .main
             ) { [weak self, weak widgetWindow] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.isPlacingFrame, let widgetWindow else { return }
-                    DesktopWidgetConfig.shared.saveFrame(widgetWindow.frame, screen: widgetWindow.screen)
+                    guard let self, !self.isPlacingFrame, let widgetWindow, !widgetWindow.isDraggingWindow else { return }
+                    let pillFrame = self.visibleGlassScreenFrame
+                    let screen = self.activeScreen(for: pillFrame) ?? widgetWindow.screen
+                    DesktopWidgetConfig.shared.saveFrame(pillFrame, screen: screen)
                 }
             }
         }
@@ -240,8 +378,10 @@ import SwiftUI
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, let window = self.window, window.isVisible else { return }
-                    let currentSize = self.lastFittedSize.width > 0 ? self.lastFittedSize : window.frame.size
-                    self.place(currentSize, force: true)
+                    let currentSize = self.lastFittedSize.width > 0
+                        ? self.lastFittedSize
+                        : CGSize(width: DesktopWidgetConfig.shared.size.width, height: 160)
+                    self.placeWindow(forPillSize: currentSize, force: true)
                 }
             }
         }
@@ -251,6 +391,7 @@ import SwiftUI
         widgetWindow.orderFrontRegardless()
 
         refreshLoop?.cancel()
+        guard refreshesWhileVisible else { return }
         refreshLoop = Task { [weak self] in
             guard let self else { return }
             await self.refresh()
@@ -262,13 +403,14 @@ import SwiftUI
         }
     }
 
-    private func hideWindow() {
+    func hideWindow() {
         refreshLoop?.cancel()
         refreshLoop = nil
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
             self.screenObserver = nil
         }
+        window?.cancelWindowDrag()
         window?.orderOut(nil)
     }
 
@@ -288,27 +430,33 @@ import SwiftUI
 }
 
 final class DesktopWidgetWindow: NSPanel {
+    private static let dragThreshold: CGFloat = 3
+    private static let minimumVisibleHeaderHeight: CGFloat = 44
+
     private var wasDragged = false
+    private var isWindowDragCandidate = false
+    private(set) var isDraggingWindow = false
+    private var dragStartScreenPoint: NSPoint = .zero
+    private var dragStartWindowOrigin: NSPoint = .zero
+
+    weak var glassView: NSView?
+    weak var hostView: NSView?
+    var onWindowDragFinished: (() -> Void)?
 
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
-            styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         isFloatingPanel = false
         hidesOnDeactivate = false
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            standardWindowButton(button)?.isHidden = true
-        }
         isMovable = true
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = false
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         level = DesktopWidgetConfig.shared.placement.windowLevel
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         isReleasedWhenClosed = false
@@ -317,19 +465,114 @@ final class DesktopWidgetWindow: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+
+    func cancelWindowDrag() {
+        isDraggingWindow = false
+        isWindowDragCandidate = false
+        wasDragged = false
+    }
+
+    private func isInsideGlass(_ windowPoint: NSPoint) -> Bool {
+        guard let glass = glassView else { return true }
+        return glass.bounds.contains(glass.convert(windowPoint, from: nil))
+    }
+
+    private func clampedDragOrigin(_ proposed: NSPoint, pointerScreenPoint: NSPoint) -> NSPoint {
+        guard let glass = glassView,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(pointerScreenPoint) }) else {
+            return proposed
+        }
+        var origin = proposed
+        let maxY = screen.visibleFrame.maxY + glass.frame.minY - frame.height
+        let minY = screen.visibleFrame.minY + Self.minimumVisibleHeaderHeight + glass.frame.minY - frame.height
+        if origin.y > maxY { origin.y = maxY }
+        if origin.y < minY { origin.y = minY }
+        return origin
+    }
+
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
             wasDragged = false
+            isWindowDragCandidate = false
+            isDraggingWindow = false
+            guard isInsideGlass(event.locationInWindow) else {
+                super.sendEvent(event)
+                return
+            }
+            let hitsCard: Bool
+            if let view = hostView ?? contentView {
+                let loc = view.convert(event.locationInWindow, from: nil)
+                let topLeftY = view.isFlipped ? loc.y : (view.bounds.height - loc.y)
+                hitsCard = MainActor.assumeIsolated {
+                    DesktopWidgetController.shared.isCardArea(at: CGPoint(x: loc.x, y: topLeftY))
+                }
+            } else {
+                hitsCard = false
+            }
+            let isOnControl = contentView?.hitTest(event.locationInWindow) is NSControl
+            if !hitsCard && !isOnControl {
+                isWindowDragCandidate = true
+                dragStartScreenPoint = convertPoint(toScreen: event.locationInWindow)
+                dragStartWindowOrigin = frame.origin
+            }
         case .leftMouseDragged:
             wasDragged = true
-        case .leftMouseUp where event.clickCount == 2 && !wasDragged:
-            let isOnControl = contentView?.hitTest(event.locationInWindow) is NSControl
-            super.sendEvent(event)
-            if !isOnControl {
-                MainActor.assumeIsolated { openMain() }
+            if isWindowDragCandidate {
+                let currentScreenPoint = convertPoint(toScreen: event.locationInWindow)
+                let dx = currentScreenPoint.x - dragStartScreenPoint.x
+                let dy = currentScreenPoint.y - dragStartScreenPoint.y
+                if !isDraggingWindow && hypot(dx, dy) >= Self.dragThreshold {
+                    isDraggingWindow = true
+                }
+                if isDraggingWindow {
+                    let proposed = NSPoint(
+                        x: round(dragStartWindowOrigin.x + dx),
+                        y: round(dragStartWindowOrigin.y + dy)
+                    )
+                    let target = clampedDragOrigin(proposed, pointerScreenPoint: currentScreenPoint)
+                    if frame.origin != target {
+                        setFrameOrigin(target)
+                    }
+                    return
+                }
             }
-            return
+        case .leftMouseUp:
+            if isDraggingWindow {
+                isDraggingWindow = false
+                isWindowDragCandidate = false
+                if let cancelUp = NSEvent.mouseEvent(
+                    with: .leftMouseUp,
+                    location: NSPoint(x: -10_000, y: -10_000),
+                    modifierFlags: event.modifierFlags,
+                    timestamp: event.timestamp,
+                    windowNumber: windowNumber,
+                    context: nil,
+                    eventNumber: event.eventNumber,
+                    clickCount: 1,
+                    pressure: 0
+                ) {
+                    super.sendEvent(cancelUp)
+                }
+                onWindowDragFinished?()
+                return
+            }
+            isWindowDragCandidate = false
+            if event.clickCount == 2 && !wasDragged {
+                guard isInsideGlass(event.locationInWindow) else {
+                    super.sendEvent(event)
+                    return
+                }
+                let isOnControl = contentView?.hitTest(event.locationInWindow) is NSControl
+                super.sendEvent(event)
+                if !isOnControl {
+                    MainActor.assumeIsolated { openMain() }
+                }
+                return
+            }
         default:
             break
         }
@@ -337,12 +580,7 @@ final class DesktopWidgetWindow: NSPanel {
     }
 }
 
-private final class DraggableHostingView<Content: View>: NSHostingView<Content> {
-    override var mouseDownCanMoveWindow: Bool { true }
-}
-
 private final class DraggableGlassView: NSGlassEffectView {
-    override var mouseDownCanMoveWindow: Bool { true }
     private var hoverTrackingArea: NSTrackingArea?
 
     override func updateTrackingAreas() {

@@ -60,9 +60,8 @@ import SwiftUI
             return AnyView(Panel().environment(Store.shared).fixedSize())
         case "widget-small", "widget-medium", "widget-large":
             let widgetSize = switch name {
-            case "widget-small": "small"
-            case "widget-large": "large"
-            default: "medium"
+            case "widget-large": "detailed"
+            default: "standard"
             }
             pretend("widgetSize", widgetSize)
             DesktopWidgetConfig.shared.reloadFromDefaults()

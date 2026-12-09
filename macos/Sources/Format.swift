@@ -93,7 +93,7 @@ struct Pace: Equatable {
     let runsOut: Date? // when it runs out at the pace so far, if that is before it starts over
 
     init?(_ window: LimitWindow, now: Date = .now) {
-        guard let resets = parseTime(window.resets_at), resets > now, window.minutes > 0 else { return nil }
+        guard window.paused != true, let resets = parseTime(window.resets_at), resets > now, window.minutes > 0 else { return nil }
         let windowSeconds = Double(window.minutes) * secondsPerMinute
         let goneSeconds = min(windowSeconds, windowSeconds - resets.timeIntervalSince(now))
         guard goneSeconds >= windowSeconds * Self.earliestShareOfWindow else { return nil }
@@ -149,6 +149,20 @@ func panelCents(_ cost: [String: Double]?) -> String {
     return amounts.isEmpty ? "—" : amounts.joined(separator: " + ")
 }
 
+func panelTotalUSD(_ cost: [String: Double]?, tokens: Tokens, calls: Int) -> String {
+    let total = Currency.usdTotal(cost)
+    let unconverted = Currency.sorted(cost).filter { !Currency.convertsToUSD($0.key) }
+    guard total.amount != 0 || !unconverted.isEmpty else {
+        return compact(tokens.total) + " tokens · " + callsText(calls)
+    }
+    var parts: [String] = []
+    if total.amount != 0 {
+        parts.append((total.isApproximate ? "≈" : "") + twoDecimalMoney("USD", total.amount))
+    }
+    parts += unconverted.map { twoDecimalMoney($0.key, $0.value) }
+    return parts.joined(separator: " + ")
+}
+
 func panelBalance(_ balance: Balance?) -> String? {
     guard let balance else { return nil }
     return twoDecimalMoney(balance.currency, balance.amount)
@@ -158,6 +172,29 @@ enum Currency {
     static let credits = "credits" // Dreamina's, which are no money
     static let symbols = ["USD": "$", "CNY": "¥"]
     static let order = ["USD", "CNY", "EUR", credits]
+    private static let usdRates: [String: Double] = [
+        "USD": 1.0,
+        "CNY": 1.0 / 7.25,
+        "EUR": 1.08,
+        "GBP": 1.27,
+        "HKD": 1.0 / 7.78,
+        "JPY": 1.0 / 152.0,
+    ]
+
+    static func convertsToUSD(_ currency: String) -> Bool {
+        usdRates[currency] != nil
+    }
+
+    static func usdTotal(_ cost: [String: Double]?) -> (amount: Double, isApproximate: Bool) {
+        var amount = 0.0
+        var isApproximate = false
+        for (currency, value) in cost ?? [:] where value != 0 {
+            guard let rate = usdRates[currency] else { continue }
+            amount += value * rate
+            isApproximate = isApproximate || currency != "USD"
+        }
+        return (amount, isApproximate)
+    }
 
     /// The amounts that are not zero, in order's order, other currencies after by name.
     static func sorted(_ cost: [String: Double]?) -> [(key: String, value: Double)] {

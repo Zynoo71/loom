@@ -1,5 +1,8 @@
 import AppKit
 import Foundation
+import Observation
+import QuartzCore
+import SwiftUI
 import Testing
 @testable import Loom
 
@@ -475,4 +478,598 @@ let vendors: Bool = {
     #expect(window.firstResponder !== chrome)
     WindowChrome.restFocus(in: window)
     #expect(window.firstResponder === chrome)
+}
+
+@MainActor @Test func panelAndDesktopWidgetShareUnifiedConfigAndCardOrder() throws {
+    let suiteName = "io.github.zynoo71.loom.unified.tests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let config = DesktopWidgetConfig(defaults: defaults, notifyLiveWidget: false)
+    let limits = [
+        Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [], balance: nil, error: nil, checked_at: nil),
+        Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [], balance: nil, error: nil, checked_at: nil),
+        Limit(name: "grok", kind: .agent, title: "Grok", logo: "grok", plan: "SuperGrok", windows: [], balance: nil, error: nil, checked_at: nil),
+    ]
+    let agentsShown = [AgentShown(name: "pi", title: "Pi", logo: "pi", hidden: false)]
+    let providers = try JSONDecoder().decode(
+        [Provider].self,
+        from: Data(#"[{"id": "deepseek", "name": "DeepSeek"}, {"id": "openrouter", "name": "OpenRouter"}]"#.utf8)
+    )
+
+    func currentSnapshot() -> DesktopWidgetSnapshot {
+        DesktopWidgetDataBuilder.buildSnapshot(
+            limits: limits,
+            usage: nil,
+            providers: providers,
+            agentsShown: agentsShown,
+            source: config.source,
+            selectedAgents: config.selectedAgents,
+            selectedVendors: config.selectedVendors,
+            agentOrder: config.agentOrder,
+            vendorOrder: config.vendorOrder,
+            hasCustomAgents: config.hasCustomAgents,
+            hasCustomVendors: config.hasCustomVendors
+        )
+    }
+
+    // Out of the box, both Dropdown Panel and Desktop Widget show Antigravity, Codex, Grok and all configured vendors.
+    let initial = currentSnapshot()
+    #expect(initial.agents.map(\.id) == ["agent:antigravity", "agent:codex", "agent:grok"])
+    #expect(initial.vendors.map(\.id) == ["vendor:deepseek", "vendor:openrouter"])
+
+    // Dragging cards in either surface bumps changeToken and updates the shared order immediately.
+    let tokenBeforeDrag = config.changeToken
+    config.reorderAgents(["agent:codex", "agent:antigravity", "agent:grok"])
+    config.reorderVendors(["vendor:openrouter", "vendor:deepseek"])
+    #expect(config.changeToken == tokenBeforeDrag + 2)
+    let afterDrag = currentSnapshot()
+    #expect(afterDrag.agents.map(\.id) == ["agent:codex", "agent:antigravity", "agent:grok"])
+    #expect(afterDrag.vendors.map(\.id) == ["vendor:openrouter", "vendor:deepseek"])
+
+    // Removing Grok and adding idle Pi via Settings -> Customize updates both surfaces identically.
+    let defaultAgents = ["agent:antigravity", "agent:codex", "agent:grok"]
+    config.removeAgent("agent:grok", defaultActiveIDs: defaultAgents)
+    config.addAgent("agent:pi", defaultActiveIDs: defaultAgents)
+    #expect(currentSnapshot().agents.map(\.id) == ["agent:codex", "agent:antigravity", "agent:pi"])
+
+    // Switching Content source filters both Dropdown Panel and Desktop Widget together, independent of widget enabled toggle.
+    config.enabled = false
+    config.source = .agents
+    let agentsOnly = currentSnapshot()
+    #expect(!agentsOnly.agents.isEmpty && agentsOnly.vendors.isEmpty)
+
+    // Resetting restores default Antigravity -> Codex -> Grok order.
+    config.source = .both
+    config.clearAgentSelection()
+    config.clearVendorSelection()
+    let restored = currentSnapshot()
+    #expect(restored.agents.map(\.id) == ["agent:antigravity", "agent:codex", "agent:grok"])
+    #expect(restored.vendors.map(\.id) == ["vendor:deepseek", "vendor:openrouter"])
+}
+
+@MainActor @Observable private final class PanelSlotHarnessModel {
+    var visibleCards = ["antigravity", "codex", "grok"]
+    var exitingCards: Set<String> = []
+    var isModelsExpanded = false
+    var measuredHeight: CGFloat = 0
+}
+
+private struct PanelSlotHarnessView: View {
+    let model: PanelSlotHarnessModel
+    let spend: Spend
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(model.visibleCards, id: \.self) { id in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(id).font(.callout.weight(.semibold))
+                    if id == "antigravity" {
+                        TodaySpend(spend: spend, isExpanded: model.isModelsExpanded)
+                    }
+                }
+                .padding(10)
+                .frame(width: 336, alignment: .leading)
+                .padding(.top, 8)
+                .panelCardSlot(isExiting: model.exitingCards.contains(id))
+            }
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.measuredHeight = $0 }
+    }
+}
+
+extension SharedAppStateTests {
+    @MainActor @Test func panelSlotAndDisclosureInterpolateSmoothlyOnAddRemoveAndCollapse() throws {
+        let full = CGSize(width: 336, height: 96)
+        #expect(VerticalSlotLayout.revealedSize(of: full, progress: 0) == CGSize(width: 336, height: 0))
+        #expect(VerticalSlotLayout.revealedSize(of: full, progress: 0.25) == CGSize(width: 336, height: 24))
+        #expect(VerticalSlotLayout.revealedSize(of: full, progress: 0.5) == CGSize(width: 336, height: 48))
+        #expect(VerticalSlotLayout.revealedSize(of: full, progress: 1) == full)
+
+        let report = try JSONDecoder().decode(UsageReport.self, from: Data("""
+        {
+          "period": "today",
+          "since": "2026-12-07T00:00:00Z",
+          "bucket": "hour",
+          "totals": {"calls": 10, "errors": 0, "in": 5000, "out": 3000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 12.5}},
+          "models": [],
+          "providers": [],
+          "direct": [
+            {
+              "name": "Antigravity",
+              "agent": "antigravity",
+              "calls": 10,
+              "errors": 0,
+              "in": 5000,
+              "out": 3000,
+              "cost": {"USD": 12.5},
+              "models": [
+                {"name": "gemini-4-neon", "calls": 4, "errors": 0, "in": 2000, "out": 1000, "cost": {"USD": 7.0}},
+                {"name": "gemini-4-carbon", "calls": 3, "errors": 0, "in": 1500, "out": 1000, "cost": {"USD": 3.5}},
+                {"name": "claude-opus-5.5", "calls": 2, "errors": 0, "in": 1000, "out": 500, "cost": {"USD": 1.5}},
+                {"name": "gemini-4-hydrogen", "calls": 1, "errors": 0, "in": 500, "out": 500, "cost": {"USD": 0.5}}
+              ]
+            }
+          ],
+          "series": []
+        }
+        """.utf8))
+        let spend = try #require(Spend.all(report, providers: [], logo: { _ in nil }).first)
+
+        let model = PanelSlotHarnessModel()
+        let pinnedTopY: CGFloat = 820
+        let window = PanelWindow()
+        var resizedFrames: [NSRect] = []
+        nonisolated(unsafe) let observedWindow = window
+        let resizeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification,
+            object: window,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                resizedFrames.append(observedWindow.frame)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(resizeObserver) }
+
+        let host = NSHostingView(
+            rootView: FittingCardsViewport(maxHeight: 560, horizontalInset: 16, topInset: 0, isDragging: false) {
+                PanelSlotHarnessView(model: model, spend: spend)
+            }
+            .padding(16)
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self, of: \.size) { size in
+                let width = ceil(size.width), height = ceil(size.height)
+                guard width > 0, height > 0 else { return }
+                let target = NSRect(x: 100, y: pinnedTopY - height, width: width, height: height)
+                if window.frame != target { window.setFrame(target, display: true) }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        )
+        host.safeAreaRegions = []
+        host.layerContentsPlacement = .topLeft
+        let initialFit = host.fittingSize
+        host.sizingOptions = []
+        let glass = NSGlassEffectView()
+        glass.contentView = host
+        window.contentView = glass
+        window.setFrame(
+            NSRect(x: 100, y: pinnedTopY - ceil(initialFit.height), width: ceil(initialFit.width), height: ceil(initialFit.height)),
+            display: true
+        )
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+
+        func sampleHeights(duration: TimeInterval = 0.42, step: TimeInterval = 0.015) -> [CGFloat] {
+            var samples: [CGFloat] = []
+            let deadline = Date().addingTimeInterval(duration)
+            while Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(step))
+                host.layoutSubtreeIfNeeded()
+                samples.append(model.measuredHeight)
+            }
+            return samples
+        }
+
+        _ = sampleHeights(duration: 0.06)
+        let initialHeight = model.measuredHeight
+        #expect(initialHeight > 100)
+
+        // 1. Expand TodaySpend ("今天 · 4 个模型") -> smooth intermediate heights AND strictly monotonic window resizes (0 jitter reversals).
+        resizedFrames.removeAll()
+        withAnimation(Panel.disclosureSpring) { model.isModelsExpanded = true }
+        let expandSamples = sampleHeights()
+        let expandedHeight = model.measuredHeight
+        #expect(expandedHeight > initialHeight + 40)
+        #expect(expandSamples.contains { $0 > initialHeight + 4 && $0 < expandedHeight - 4 })
+        let expandReversals = zip(resizedFrames, resizedFrames.dropFirst()).filter { $1.height < $0.height }.count
+        #expect(expandReversals == 0 && resizedFrames.allSatisfy { $0.maxY == pinnedTopY })
+
+        // 2. Collapse TodaySpend -> smooth intermediate heights AND strictly monotonic window shrink (0 jitter reversals).
+        resizedFrames.removeAll()
+        withAnimation(Panel.disclosureSpring) { model.isModelsExpanded = false }
+        let collapseSamples = sampleHeights()
+        let collapsedAgainHeight = model.measuredHeight
+        #expect(abs(collapsedAgainHeight - initialHeight) < 1)
+        #expect(collapseSamples.contains { $0 > collapsedAgainHeight + 4 && $0 < expandedHeight - 4 })
+        let collapseReversals = zip(resizedFrames, resizedFrames.dropFirst()).filter { $1.height > $0.height }.count
+        #expect(collapseReversals == 0 && resizedFrames.allSatisfy { $0.maxY == pinnedTopY })
+
+        // 3. Delete / extract two cards -> smooth intermediate shrinking heights, then clean prune at 0pt.
+        withAnimation(Panel.cardSlotSpring) {
+            model.exitingCards = ["codex", "grok"]
+        } completion: {
+            var unanimated = Transaction()
+            unanimated.disablesAnimations = true
+            withTransaction(unanimated) {
+                model.visibleCards.removeAll { model.exitingCards.contains($0) }
+                model.exitingCards.removeAll()
+            }
+        }
+        let removeSamples = sampleHeights()
+        let oneCardHeight = model.measuredHeight
+        #expect(model.visibleCards == ["antigravity"] && model.exitingCards.isEmpty)
+        #expect(oneCardHeight < initialHeight - 50)
+        #expect(removeSamples.contains { $0 > oneCardHeight + 4 && $0 < initialHeight - 4 })
+
+        // 4. Multi-select add / insert two cards back -> smooth intermediate growing heights.
+        withAnimation(Panel.cardSlotSpring) { model.visibleCards = ["antigravity", "codex", "grok"] }
+        let insertSamples = sampleHeights()
+        let restoredHeight = model.measuredHeight
+        #expect(abs(restoredHeight - initialHeight) < 1)
+        #expect(insertSamples.contains { $0 > oneCardHeight + 4 && $0 < restoredHeight - 4 })
+    }
+}
+
+@Test func activityGridAdaptsAxesAndMergesDirectAcrossPeriods() throws {
+    let zero = Figures(calls: 0, errors: 0, in: 0, out: 0, cache_read: 0, reasoning: 0, unpriced: 0, cache_write: nil, cost: nil)
+    func matrix(_ rows: Int, _ cols: Int, set row: Int, _ col: Int, to fig: Figures) -> [[Figures]] {
+        var grid = Array(repeating: Array(repeating: zero, count: cols), count: rows)
+        grid[row][col] = fig
+        return grid
+    }
+    let loomCell = Figures(calls: 2, errors: 0, in: 200, out: 100, cache_read: 0, reasoning: 0, unpriced: 0, cache_write: nil, cost: ["USD": 0.4])
+    let directCell = Figures(calls: 3, errors: 0, in: 800, out: 400, cache_read: 0, reasoning: 0, unpriced: 0, cache_write: nil, cost: ["USD": 1.6])
+
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(secondsFromGMT: 0)!
+    let now = Date(timeIntervalSince1970: 1_796_742_000) // 2026-12-08 15:00:00 UTC
+
+    let todayReport = UsageReport(
+        period: "today",
+        since: "2026-12-08T00:00:00Z",
+        bucket: "hour",
+        totals: loomCell,
+        models: [],
+        providers: [],
+        clients: nil,
+        direct: [
+            UsageReport.Group(
+                name: "Antigravity", provider: nil, agent: "antigravity", logo: "antigravity",
+                calls: 3, errors: 0, in: 800, out: 400, cache_read: nil, cache_write: nil, reasoning: nil, unpriced: nil,
+                cost: ["USD": 1.6], models: nil, series: nil,
+                grid: matrix(7, 24, set: 5, 15, to: directCell)
+            )
+        ],
+        series: [UsageReport.Point(time: "2026-12-08T15:00:00Z", calls: 2, in: 200, out: 100, cost: ["USD": 0.4])],
+        hours: nil,
+        grid: matrix(7, 24, set: 5, 15, to: loomCell)
+    )
+    let todayModel = try #require(ActivityGridModel.build(for: todayReport, now: now, calendar: utc))
+    #expect(todayModel.showsRowLabels && todayModel.rowCount == 7 && todayModel.colCount == 24)
+    #expect(todayModel.rowLabels == ["", "AM", "", "", "", "PM", ""] && todayModel.axisLabels == ["00:00", "06:00", "12:00", "18:00", "24:00"])
+    #expect(todayModel.cells[5][15].calls == 5 && todayModel.averageTokens(row: 5, col: 15) == 1500)
+    #expect(todayModel.cellTitles[5][15].hasSuffix("15:20–15:40"))
+
+    let weekReport = UsageReport(
+        period: "7d",
+        since: "2026-12-02T00:00:00Z",
+        bucket: "day",
+        totals: loomCell,
+        models: [],
+        providers: [],
+        clients: nil,
+        direct: [
+            UsageReport.Group(
+                name: "Antigravity", provider: nil, agent: "antigravity", logo: "antigravity",
+                calls: 3, errors: 0, in: 800, out: 400, cache_read: nil, cache_write: nil, reasoning: nil, unpriced: nil,
+                cost: ["USD": 1.6], models: nil, series: nil,
+                hours: matrix(7, 24, set: 0, 12, to: directCell)
+            )
+        ],
+        series: (0..<7).map { offset in
+            let date = utc.date(byAdding: .day, value: offset - 6, to: utc.startOfDay(for: now))!
+            return UsageReport.Point(time: date.ISO8601Format(), calls: 0, in: 0, out: 0, cost: nil)
+        },
+        hours: matrix(7, 24, set: 0, 12, to: loomCell),
+        grid: nil
+    )
+    let weekModel = try #require(ActivityGridModel.build(for: weekReport, now: now, calendar: utc))
+    #expect(weekModel.showsRowLabels && weekModel.rowCount == 7 && weekModel.colCount == 24 && weekModel.rowLabels.count == 7)
+    #expect(weekModel.cells[0][12].calls == 5 && weekModel.averageTokens(row: 0, col: 12) == 1500)
+
+    let monthSeries = (0..<30).map { offset in
+        let date = utc.date(byAdding: .day, value: offset - 29, to: utc.startOfDay(for: now))!
+        return UsageReport.Point(time: date.ISO8601Format(), calls: 0, in: 0, out: 0, cost: nil)
+    }
+    let monthReport = UsageReport(
+        period: "30d",
+        since: "2026-11-09T00:00:00Z",
+        bucket: "day",
+        totals: loomCell,
+        models: [],
+        providers: [],
+        clients: nil,
+        direct: [
+            UsageReport.Group(
+                name: "Antigravity", provider: nil, agent: "antigravity", logo: "antigravity",
+                calls: 3, errors: 0, in: 800, out: 400, cache_read: nil, cache_write: nil, reasoning: nil, unpriced: nil,
+                cost: ["USD": 1.6], models: nil, series: nil,
+                hours: matrix(7, 24, set: 1, 15, to: directCell)
+            )
+        ],
+        series: monthSeries,
+        hours: matrix(7, 24, set: 1, 15, to: loomCell),
+        grid: nil
+    )
+    let monthModel = try #require(ActivityGridModel.build(for: monthReport, now: now, calendar: utc))
+    #expect(monthModel.showsRowLabels && monthModel.rowCount == 7 && monthModel.colCount == 24 && monthModel.rowLabels.count == 7)
+    #expect(monthModel.divisor(row: 1, col: 15) == 5 && monthModel.divisor(row: 1, col: 16) == 4)
+    #expect(monthModel.averageTokens(row: 1, col: 15) == 1500 / 5)
+}
+
+extension SharedAppStateTests {
+    @Test @MainActor func realPanelOpensAtFinalHeightAndCrossesMaxHeightWithoutRemountOrTopJitter() throws {
+        let savedLimits = Store.shared.limits
+        let savedBalances = Store.shared.balances
+        let savedUsage = Store.shared.usage
+        let savedAgents = Store.shared.agentsShown
+        let savedError = Store.shared.error
+        let savedProviders = Catalog.shared.providers
+        defer {
+            Store.shared.limits = savedLimits
+            Store.shared.balances = savedBalances
+            Store.shared.usage = savedUsage
+            Store.shared.agentsShown = savedAgents
+            Store.shared.error = savedError
+            Catalog.shared.remember(savedProviders)
+        }
+        Store.shared.error = nil
+
+        Store.shared.limits = [
+            Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [
+                LimitWindow(minutes: 300, monthly: false, used: 14, resets_at: nil, group: "Gemini"),
+                LimitWindow(minutes: 10080, monthly: false, used: 28, resets_at: nil, group: "Gemini"),
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 9, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+        ]
+        Store.shared.balances = [
+            Limit(name: "deepseek", kind: .balance, title: "DeepSeek", logo: "deepseek", plan: nil, windows: [], balance: Balance(currency: "CNY", amount: 55.18, parts: nil), error: nil, checked_at: nil)
+        ]
+        Store.shared.agentsShown = [
+            AgentShown(name: "antigravity", title: "Antigravity", logo: "antigravity", hidden: false),
+            AgentShown(name: "codex", title: "Codex", logo: "codex", hidden: false),
+        ]
+        Catalog.shared.remember([
+            Provider(knownOnlyByID: "deepseek"),
+            Provider(knownOnlyByID: "openai"),
+            Provider(knownOnlyByID: "anthropic"),
+            Provider(knownOnlyByID: "gemini"),
+            Provider(knownOnlyByID: "xai"),
+        ])
+        Store.shared.usage = try JSONDecoder().decode(UsageReport.self, from: Data("""
+        {
+          "period": "today",
+          "since": "2026-12-08T00:00:00Z",
+          "bucket": "hour",
+          "totals": {"calls": 90, "errors": 0, "in": 900000, "out": 240000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 18.4}},
+          "models": [
+            {"name": "deepseek/deepseek-reasoner", "provider": "deepseek", "calls": 10, "errors": 0, "in": 120000, "out": 40000, "cost": {"CNY": 4.2}},
+            {"name": "deepseek/deepseek-chat", "provider": "deepseek", "calls": 8, "errors": 0, "in": 80000, "out": 20000, "cost": {"CNY": 2.2}},
+            {"name": "openai/gpt-5.4", "provider": "openai", "calls": 20, "errors": 0, "in": 240000, "out": 60000, "cost": {"USD": 6.4}},
+            {"name": "openai/o4-pro", "provider": "openai", "calls": 12, "errors": 0, "in": 140000, "out": 30000, "cost": {"USD": 4.1}},
+            {"name": "openai/gpt-5.4-mini", "provider": "openai", "calls": 8, "errors": 0, "in": 60000, "out": 15000, "cost": {"USD": 1.1}},
+            {"name": "anthropic/claude-opus-5.5", "provider": "anthropic", "calls": 14, "errors": 0, "in": 120000, "out": 40000, "cost": {"USD": 4.8}},
+            {"name": "anthropic/claude-sonnet-5", "provider": "anthropic", "calls": 8, "errors": 0, "in": 60000, "out": 15000, "cost": {"USD": 1.2}},
+            {"name": "gemini/gemini-4-pro", "provider": "gemini", "calls": 6, "errors": 0, "in": 50000, "out": 12000, "cost": {"USD": 0.6}},
+            {"name": "xai/grok-4", "provider": "xai", "calls": 4, "errors": 0, "in": 30000, "out": 8000, "cost": {"USD": 0.4}}
+          ],
+          "providers": [
+            {"name": "deepseek", "calls": 18, "errors": 0, "in": 200000, "out": 60000, "cost": {"CNY": 6.4}},
+            {"name": "openai", "calls": 40, "errors": 0, "in": 440000, "out": 105000, "cost": {"USD": 11.6}},
+            {"name": "anthropic", "calls": 22, "errors": 0, "in": 180000, "out": 55000, "cost": {"USD": 6.0}},
+            {"name": "gemini", "calls": 6, "errors": 0, "in": 50000, "out": 12000, "cost": {"USD": 0.6}},
+            {"name": "xai", "calls": 4, "errors": 0, "in": 30000, "out": 8000, "cost": {"USD": 0.4}}
+          ],
+          "series": []
+        }
+        """.utf8))
+
+        // 1. Real Panel() must pre-populate WidgetCardsState synchronously on Frame 0 (0pt jump between open measured size and settled size).
+        let openPanelHost = TopAnchoredHostingView(content: Panel(maxCardsHeight: 600, refreshOnOpen: false).environment(Store.shared).fixedSize())
+        openPanelHost.safeAreaRegions = []
+        openPanelHost.sizingOptions = []
+        openPanelHost.autoresizingMask = []
+        let frameZeroSize = openPanelHost.measureInitialSize()
+        let openWindow = PanelWindow()
+        let openContainer = TopPinnedHostContainer(frame: NSRect(origin: .zero, size: frameZeroSize))
+        openPanelHost.frame = openContainer.bounds
+        openContainer.addSubview(openPanelHost)
+        let openGlass = NSGlassEffectView()
+        openGlass.contentView = openContainer
+        openWindow.contentView = openGlass
+        openWindow.setFrame(NSRect(x: 100, y: 840 - frameZeroSize.height, width: frameZeroSize.width, height: frameZeroSize.height), display: true)
+        openWindow.orderFrontRegardless()
+        defer { openWindow.orderOut(nil) }
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        openPanelHost.layoutSubtreeIfNeeded()
+        let settledOpenSize = openPanelHost.measuredSwiftUISize()
+        #expect(frameZeroSize.height > 320 && settledOpenSize == frameZeroSize, "frame0=\(frameZeroSize) settled=\(settledOpenSize)")
+
+        // 2. Crossing maxCardsHeight mid-spring must NEVER unmount/remount the content tree, must keep top edge pinned at topY, and must scroll when capped.
+        final class LifecycleCounter {
+            var disappearCount = 0
+            var appearCount = 0
+        }
+        let thresholdModel = LifecycleCounter()
+        let state = WidgetCardsState.makeInitial().state
+        let capHeight: CGFloat = 460
+        let shadowHPad: CGFloat = 36
+        let shadowTopPad: CGFloat = 20
+        let shadowBottomPad: CGFloat = 48
+        let pinnedTopY: CGFloat = 860
+        let testWindow = PanelWindow()
+        var windowResizeCount = 0
+        let observer = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: testWindow, queue: .main) { _ in
+            MainActor.assumeIsolated { windowResizeCount += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        var shadowRef: PanelShadowView?
+        var glassRef: NSGlassEffectView?
+        var containerRef: NSView?
+        var hostRef: NSView?
+        var glassHeights: [CGFloat] = []
+        var isPlacing = false
+        let resizeGlassInCanvas: (CGSize) -> Void = { rawSize in
+            guard !isPlacing, let glassRef, rawSize.width > 0, rawSize.height > 0 else { return }
+            let width = ceil(rawSize.width), height = ceil(rawSize.height)
+            let pillRect = NSRect(x: shadowHPad, y: shadowTopPad, width: width, height: height)
+            guard glassRef.frame != pillRect || hostRef?.frame.size != pillRect.size else { return }
+            isPlacing = true
+            defer { isPlacing = false }
+            NSAnimationContext.beginGrouping()
+            NSAnimationContext.current.allowsImplicitAnimation = false
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if glassRef.frame != pillRect {
+                glassRef.frame = pillRect
+                glassHeights.append(height)
+            }
+            glassRef.layoutSubtreeIfNeeded()
+            let containerBounds = containerRef?.superview?.bounds ?? NSRect(origin: .zero, size: pillRect.size)
+            if containerRef?.frame != containerBounds { containerRef?.frame = containerBounds }
+            let hostBounds = NSRect(x: 0, y: 0, width: width, height: height)
+            if hostRef?.frame != hostBounds { hostRef?.frame = hostBounds }
+            hostRef?.layoutSubtreeIfNeeded()
+            shadowRef?.updatePill(rect: pillRect, cornerRadius: 16)
+            CATransaction.commit()
+            NSAnimationContext.endGrouping()
+        }
+
+        let thresholdHost = TopAnchoredHostingView(
+            content: FittingCardsViewport(maxHeight: capHeight, horizontalInset: 16, topInset: 0, isDragging: false) {
+                WidgetCardsSection(
+                    state: state,
+                    size: .detailed,
+                    tracksDesktopCardFrames: false,
+                    totals: .constant(DesktopWidgetTotals()),
+                    isDraggingAnyCard: .constant(false),
+                    onOpenProviders: {},
+                    onCustomize: {}
+                )
+                .onAppear { thresholdModel.appearCount += 1 }
+                .onDisappear { thresholdModel.disappearCount += 1 }
+            }
+            .padding(16)
+            .frame(width: 368)
+            .fixedSize()
+        )
+        thresholdHost.safeAreaRegions = []
+        thresholdHost.sizingOptions = []
+        thresholdHost.autoresizingMask = []
+        let fit0 = thresholdHost.measureInitialSize()
+        thresholdHost.frame = NSRect(origin: .zero, size: fit0)
+        thresholdHost.onLayoutSizeChange = { resizeGlassInCanvas($0) }
+
+        let canvasSize = CGSize(width: fit0.width + shadowHPad * 2, height: shadowTopPad + 700 + shadowBottomPad)
+        let canvas = PanelCanvasView(frame: NSRect(origin: .zero, size: canvasSize))
+        let shadow = PanelShadowView(frame: canvas.bounds)
+        let pill0 = NSRect(x: shadowHPad, y: shadowTopPad, width: fit0.width, height: fit0.height)
+        let pinnedContainer = TopPinnedHostContainer(frame: NSRect(origin: .zero, size: fit0))
+        pinnedContainer.addSubview(thresholdHost)
+        let glass = NSGlassEffectView(frame: pill0)
+        glass.autoresizingMask = []
+        glass.cornerRadius = 16
+        glass.contentView = pinnedContainer
+        shadow.updatePill(rect: pill0, cornerRadius: 16)
+        canvas.addSubview(shadow)
+        canvas.addSubview(glass)
+        canvas.glassView = glass
+
+        shadowRef = shadow
+        glassRef = glass
+        containerRef = pinnedContainer
+        hostRef = thresholdHost
+
+        testWindow.contentView = canvas
+        testWindow.setFrame(
+            NSRect(x: 120 - shadowHPad, y: pinnedTopY + shadowTopPad - canvasSize.height, width: canvasSize.width, height: canvasSize.height),
+            display: true
+        )
+        testWindow.orderFrontRegardless()
+        defer { testWindow.orderOut(nil) }
+
+        func pump(_ duration: TimeInterval = 0.36) {
+            let deadline = Date().addingTimeInterval(duration)
+            while Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.015))
+                thresholdHost.layoutSubtreeIfNeeded()
+                let topOnScreen = testWindow.convertPoint(toScreen: thresholdHost.convert(NSPoint.zero, to: nil)).y
+                #expect(abs(topOnScreen - pinnedTopY) < 0.01)
+            }
+        }
+
+        pump(0.06)
+        let collapsedGlassHeight = glass.frame.height
+        #expect(collapsedGlassHeight < capHeight + 32)
+        #expect(thresholdModel.appearCount == 1 && thresholdModel.disappearCount == 0)
+        // Transparent canvas region below glass pill returns nil from hitTest; inside glass returns non-nil.
+        #expect(canvas.hitTest(NSPoint(x: shadowHPad + 40, y: canvasSize.height - (shadowTopPad + 40))) != nil)
+        #expect(canvas.hitTest(NSPoint(x: shadowHPad + 40, y: 10)) == nil)
+
+        // Expand 3 vendors crossing capHeight -> ZERO PanelWindow.setFrame calls (0 WindowServer resizes!), monotonic glass growth, 0 remounts!
+        windowResizeCount = 0
+        glassHeights.removeAll()
+        withAnimation(Panel.disclosureSpring) {
+            state.expandedVendorIDs = ["vendor:deepseek", "vendor:openai", "vendor:anthropic"]
+        }
+        pump(0.38)
+        let cappedGlassHeight = glass.frame.height
+        #expect(windowResizeCount == 0)
+        #expect(!glassHeights.isEmpty)
+        #expect(thresholdModel.disappearCount == 0 && thresholdModel.appearCount == 1)
+        let growReversals = zip(glassHeights, glassHeights.dropFirst()).filter { $1 < $0 }.count
+        #expect(growReversals == 0)
+
+        func findScrollView(in root: NSView) -> NSScrollView? {
+            if let scroll = root as? NSScrollView { return scroll }
+            for child in root.subviews {
+                if let found = findScrollView(in: child) { return found }
+            }
+            return nil
+        }
+        let scrollView = try #require(findScrollView(in: thresholdHost))
+        let scrollViewFrame = scrollView.frame
+        let docHeight = scrollView.documentView?.frame.height ?? 0
+        #expect(abs(cappedGlassHeight - (capHeight + 32)) <= 1)
+        #expect(docHeight > capHeight && abs(scrollViewFrame.height - capHeight) <= 1)
+
+        // Collapse back below capHeight -> ZERO PanelWindow.setFrame calls, monotonic glass shrink, 0 remounts!
+        windowResizeCount = 0
+        glassHeights.removeAll()
+        withAnimation(Panel.disclosureSpring) {
+            state.expandedVendorIDs.removeAll()
+        }
+        pump(0.38)
+        #expect(windowResizeCount == 0)
+        #expect(!glassHeights.isEmpty)
+        #expect(abs(glass.frame.height - collapsedGlassHeight) <= 1)
+        #expect(thresholdModel.disappearCount == 0 && thresholdModel.appearCount == 1)
+        let shrinkReversals = zip(glassHeights, glassHeights.dropFirst()).filter { $1 > $0 }.count
+        #expect(shrinkReversals == 0)
+    }
 }

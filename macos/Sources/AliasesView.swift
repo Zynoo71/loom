@@ -18,7 +18,7 @@ struct AliasesView: View {
     }
 
     var body: some View {
-        Page(subtitle: L("Short names any client can call, each for a model, or for several tried in turn")) {
+        Page {
             AliasesBody()
         }
     }

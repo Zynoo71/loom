@@ -319,6 +319,16 @@
         }
       }
     },
+    "%lld agents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个代理"
+          }
+        }
+      }
+    },
     "%lld hours" : {
       "localizations" : {
         "zh-Hans" : {
@@ -340,6 +350,7 @@
       }
     },
     "%lld models shown · Drag ≡ up or down to change display order" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -350,6 +361,7 @@
       }
     },
     "%lld more items — use the filter above to narrow down" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -396,6 +408,7 @@
       }
     },
     "%lld shown · Drag ≡ up or down to change display order" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -600,6 +613,16 @@
         }
       }
     },
+    "1 agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个代理"
+          }
+        }
+      }
+    },
     "1 model" : {
       "localizations" : {
         "zh-Hans" : {
@@ -624,6 +647,7 @@
       "shouldTranslate" : false
     },
     "30 Days" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -644,6 +668,7 @@
       }
     },
     "7 Days" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -665,6 +690,16 @@
     },
     "<1%" : {
       "shouldTranslate" : false
+    },
+    "AM" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上午"
+          }
+        }
+      }
     },
     "API key" : {
       "localizations" : {
@@ -697,6 +732,7 @@
       }
     },
     "API providers" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -756,6 +792,16 @@
         }
       }
     },
+    "Add %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 %@"
+          }
+        }
+      }
+    },
     "Add Loom to a coding agent as an MCP server" : {
       "localizations" : {
         "zh-Hans" : {
@@ -806,6 +852,17 @@
         }
       }
     },
+    "Add all" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部添加"
+          }
+        }
+      }
+    },
     "Add backup key" : {
       "localizations" : {
         "zh-Hans" : {
@@ -847,6 +904,7 @@
       }
     },
     "Add models on the Providers page to display them here" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -876,12 +934,34 @@
         }
       }
     },
+    "Add selected (%lld)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加所选（%lld）"
+          }
+        }
+      }
+    },
     "Add token" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加令牌"
+          }
+        }
+      }
+    },
+    "Add widgets" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加组件"
           }
         }
       }
@@ -897,6 +977,7 @@
       }
     },
     "Added Models" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -907,6 +988,7 @@
       }
     },
     "Added model" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -917,11 +999,22 @@
       }
     },
     "Added models order" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "自建模型（勾选与拖动排序）"
+          }
+        }
+      }
+    },
+    "Add…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加…"
           }
         }
       }
@@ -937,6 +1030,7 @@
       }
     },
     "Agent metrics" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -977,6 +1071,7 @@
       }
     },
     "Agents order" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1002,6 +1097,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "别名"
+          }
+        }
+      }
+    },
+    "All widgets hidden · Right-click to add" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "组件已全部隐藏 · 右击可添加组件"
+          }
+        }
+      }
+    },
+    "All widgets shown" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "组件已全部显示"
           }
         }
       }
@@ -1037,6 +1154,7 @@
       }
     },
     "Applies to the main window, menu bar panel and desktop widget." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1387,6 +1505,7 @@
       }
     },
     "Checks GitHub Releases daily and lets you install updates in place." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1397,6 +1516,7 @@
       }
     },
     "Checks GitHub Releases for newer versions." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1517,6 +1637,7 @@
       }
     },
     "Coding plans" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1537,6 +1658,7 @@
       }
     },
     "Compact" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1736,6 +1858,17 @@
         }
       }
     },
+    "Desktop widget off" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "桌面小组件已关闭"
+          }
+        }
+      }
+    },
     "Detailed" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1807,6 +1940,7 @@
       }
     },
     "Display coding agents and your added models together, or either alone." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1862,6 +1996,17 @@
         }
       }
     },
+    "Drag cards directly on the widget to change order." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在小组件上直接按住卡片上下拖动即可调整顺序。"
+          }
+        }
+      }
+    },
     "Drag to change the order they are tried in" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1873,6 +2018,7 @@
       }
     },
     "Drag up or down to change order" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2053,6 +2199,7 @@
       }
     },
     "Filter added models…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2063,6 +2210,7 @@
       }
     },
     "Filter coding agents…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2093,6 +2241,7 @@
       }
     },
     "Follow the system or stay in Light or Dark." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2162,6 +2311,17 @@
         }
       }
     },
+    "Grouped by provider · Click a provider with usage on the widget to expand its top 3 models." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按厂商聚合展示 · 点击有用量的厂商可下拉展开使用量前 3 的模型。"
+          }
+        }
+      }
+    },
     "Health" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2183,6 +2343,7 @@
       }
     },
     "Hidden: loom open, in a terminal, brings back the window." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2243,6 +2404,7 @@
       }
     },
     "Idle" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2319,6 +2481,7 @@
       }
     },
     "Keeps each request and response in full, to read on its call." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2422,6 +2585,7 @@
       }
     },
     "Let your desktop wallpaper show through (brightens automatically on hover)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2442,6 +2606,7 @@
       }
     },
     "Lights up while requests pass through, in the menu bar and the sidebar." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2452,6 +2617,7 @@
       }
     },
     "Limits & Spend" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2462,6 +2628,7 @@
       }
     },
     "Limits only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2761,6 +2928,7 @@
       }
     },
     "No custom models added yet. Add a provider and its models on the Providers page first." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2781,6 +2949,7 @@
       }
     },
     "No matching items." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2821,6 +2990,7 @@
       }
     },
     "No quota windows" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3127,10 +3297,41 @@
         }
       }
     },
+    "PM" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下午"
+          }
+        }
+      }
+    },
     "PNG, JPEG, WebP, GIF, SVG · 1 MB" : {
       "shouldTranslate" : false
     },
+    "Panel & Widget" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "面板与小组件"
+          }
+        }
+      }
+    },
+    "Paused while weekly limit is full; starts over %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周额度已满，随每周额度于 %@ 重置"
+          }
+        }
+      }
+    },
     "Period" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3151,6 +3352,7 @@
       }
     },
     "Pin a live Liquid Glass usage widget directly onto your desktop." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3271,6 +3473,7 @@
       }
     },
     "Quota gauges (all model groups), API spend, or both together." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3390,6 +3593,16 @@
         }
       }
     },
+    "Remove %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        }
+      }
+    },
     "Remove Loom's API key?" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3472,6 +3685,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "0h 0m 后重置"
+          }
+        }
+      }
+    },
+    "Resets with weekly · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随每周重置 · %@"
           }
         }
       }
@@ -3723,6 +3946,7 @@
       }
     },
     "Show on desktop" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3743,6 +3967,7 @@
       }
     },
     "Shown on desktop — drag anywhere to move, right-click for quick actions." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3753,6 +3978,7 @@
       }
     },
     "Sit on the wallpaper behind windows, or float above apps." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3783,6 +4009,7 @@
       }
     },
     "Spend only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3803,6 +4030,7 @@
       }
     },
     "Standard pairs quota bars neatly side-by-side; Detailed uses full-width bars & sub-models." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3823,6 +4051,7 @@
       }
     },
     "Starts Loom and its gateway when you log in." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3946,6 +4175,7 @@
       }
     },
     "The logo, opening the panel." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4006,6 +4236,7 @@
       }
     },
     "Time window for token counts and API spend." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4049,6 +4280,7 @@
       }
     },
     "Tokens by hour" : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4284,6 +4516,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新版本 %@ 已可安装。"
+          }
+        }
+      }
+    },
+    "Week 1" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一周"
+          }
+        }
+      }
+    },
+    "Week 2" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第二周"
+          }
+        }
+      }
+    },
+    "Week 3" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第三周"
+          }
+        }
+      }
+    },
+    "Week 4" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第四周"
+          }
+        }
+      }
+    },
+    "Week 5" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第五周"
           }
         }
       }
@@ -4615,9 +4897,6 @@
       "shouldTranslate" : false
     },
     "· %@" : {
-      "shouldTranslate" : false
-    },
-    "–" : {
       "shouldTranslate" : false
     },
     "—" : {

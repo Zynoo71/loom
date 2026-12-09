@@ -404,6 +404,7 @@ tool_timeout_sec = 300
   文本调用按厂商的按量公开价（models.dev，美元；套餐也按它，即等效计费）；都没有的成功调用计入 `unpriced`。失败的调用只计 `calls` 与 `errors`。
 - `series` 在 `today` 时按小时（到当前小时），`7d` / `30d` 按天；没有调用的时段也有点。时段按本地时区划分。
 - `hours` 只在 `7d` / `30d` 时有：按星期（周一在前）再按一天里的小时，7 行各 24 格，字段同 `totals`，按本地时区划分。
+- `grid` 只在 `today` 时有：7 行各 24 格，字段同 `totals`，按本地时区划分；24 列对应一天 24 小时，上午（00:00–12:00）落在第 1–3 行、下午（12:00–24:00）落在第 5–7 行（每行 20 分钟，第 4 行空置分隔）。
 - `clients` 按发来调用的程序分组，名字由请求的 `User-Agent` 认：`claude-cli` 是 Claude Code，`codex` 开头的（`codex_cli_rs`、
   `codex_exec`、`codex_vscode`……）是 Codex，`grok-` 开头的（`grok-shell`、`grok-pager`）是 Grok，`pi` 是 Pi，`loom/<版本>` 是
   Loom 自己的测试（Loom Test）；其余取第一段、去掉版本号（`curl`、`Python-urllib`）；没有 `User-Agent` 的（含 Loom 开始记它之前的调用）
@@ -411,7 +412,7 @@ tool_timeout_sec = 300
   `loom`、Unknown 的是 `unknown`，应用按它画 Loom 的标志与问号，不按名字认。
 - `models`、`providers`、`clients` 按调用数从多到少。`providers` 每项另带 `models`（该提供方下各模型明细，按花费从高到低）与 `series`（与顶层 `series` 对齐的时段数组）。
 - `direct` 是本机的 agent 不经 Loom、直接调它们自己的订阅服务用了多少（Claude Code、Codex、Grok、Antigravity，含 Pi 与 Oh My Pi
-  登录这些订阅时的调用），按订阅所属的 agent 分组，token 多的在前，字段同 `totals` 并带 `models` 与 `series`；读自各 agent 自己记的日志，
+  登录这些订阅时的调用），按订阅所属的 agent 分组，token 多的在前，字段同 `totals` 并带 `models`、`series`，`today` 另带 `grid`、`7d` / `30d` 另带 `hours`；读自各 agent 自己记的日志，
   不计入上面的任何一项。`calls` 是请求数（Grok 是一轮里调了几次模型）；花费是 agent 自己报的（Grok），否则按厂商的按量公开价；经 Loom 的调用不在这里，已在上面记过。
 - `billing` 按付钱的方式把各提供方的调用归成两组，没有调用的一组不列：`pay-as-you-go` 是真花的钱（`prices`、按量公开价或上游报的），
   `plan` 是套餐付的（提供方的预设是编程套餐或方舟 Agent Plan），花费是按量付费的等效价。按当前的配置归，
@@ -618,11 +619,11 @@ agent 不认识或没装 404。第一次切换前 Loom 记下原值、备份文�
 ### `GET /limits`
 
 本机登录了官方订阅的 agent，以及套餐提供方的用量上限；另列按量付费提供方的余额：
-`{limits: [{name, kind, title, logo?, plan?, windows: [{minutes, monthly?, used, resets_at?}…], error?, checked_at?}…], balances: [{name, kind, title, windows: [], balance?: {currency, amount, parts?: [{name, amount}…]}, error?, checked_at?}…], reading}`。
+`{limits: [{name, kind, title, logo?, plan?, windows: [{minutes, monthly?, used, resets_at?, group?, paused?}…], error?, checked_at?}…], balances: [{name, kind, title, windows: [], balance?: {currency, amount, parts?: [{name, amount}…]}, error?, checked_at?}…], reading}`。
 
 - `kind`：`agent` 或 `plan`。agent 的 `name` 是 `claude-code`、`codex`、`grok`、`antigravity`，命令在 `PATH` 里才列，`logo` 同 `GET /agents`；套餐的 `name` 是提供方的 id（Kimi Code、智谱的提供方，
   用它们自己的 key 查；key 查不出套餐的不列）。`plan` 是套餐名（`Ultra`、`Free`、`SuperGrok`、`Max`）。
-- `windows`：每个限额一项。`minutes` 是窗口时长（300 是 5 小时，10080 是一周），`monthly` 为真时是自然月（Kimi Code），`used` 是已用百分比（0–100），`resets_at` 是重置时刻。
+- `windows`：每个限额一项。`minutes` 是窗口时长（300 是 5 小时，10080 是一周），`monthly` 为真时是自然月（Kimi Code），`used` 是已用百分比（0–100），`resets_at` 是重置时刻，`group` 是按模型组分开限额时的组名（Antigravity），`paused` 为真时表示该短窗口因同组周限额用满而暂停（`resets_at` 沿用该组的重置时刻）。
 - `balances`：`kind` 为 `balance`，`name` 是提供方的 id，用它自己的第一把 key 查（DeepSeek、OpenRouter、Kimi 的 API，按提供方所属的厂商认；Kimi 国际站的是美元）；即梦是 CLI 的积分，不用 key，`currency` 为 `credits`。
   `balance.currency` 是 `CNY` 或 `USD`，`amount` 是剩下的；`parts` 是它的组成：充值与赠送（DeepSeek）、现金与代金券（Kimi），或买的与用掉的（OpenRouter）。
   没读过的只有 `name`、`title`，没有 `balance`。

@@ -52,7 +52,7 @@ func TestNoDefaultHTTPClient(t *testing.T) {
 // After removing comments, lower the budget to the count this test reports.
 const (
 	goCommentLineBudget    = 1218
-	swiftCommentLineBudget = 304
+	swiftCommentLineBudget = 289
 )
 
 func TestCommentLinesStayWithinBudget(t *testing.T) {

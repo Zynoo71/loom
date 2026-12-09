@@ -208,6 +208,9 @@ import Testing
         let hotWindow = LimitWindow(minutes: 300, monthly: nil, used: 80, resets_at: now.addingTimeInterval(4 * 3600).ISO8601Format(), group: "Gemini")
         let hotStatus = WindowLine.statusText(window: hotWindow, now: now)
         #expect(hotStatus.text == "约 15分后耗尽" && hotStatus.urgent == true)
+        let pausedWindow = LimitWindow(minutes: 300, monthly: nil, used: 17, resets_at: now.addingTimeInterval(22 * 3600 + 58 * 60).ISO8601Format(), group: "Claude and GPT", paused: true)
+        let pausedStatus = WindowLine.statusText(window: pausedWindow, now: now)
+        #expect(pausedStatus.text == "随每周重置 · 22时58分" && pausedStatus.urgent == false && Pace(pausedWindow, now: now) == nil)
     }
 }
 
@@ -215,6 +218,13 @@ import Testing
     #expect(panelCents(["USD": 0.00008]) == "<$0.01")
     #expect(panelCents(["USD": 42.674]) == "$42.67")
     #expect(panelCents(["USD": 1.2, "CNY": 0.001]) == "$1.20 + <¥0.01")
+    let noTokens = Tokens()
+    #expect(panelTotalUSD(["USD": 10.0], tokens: noTokens, calls: 1) == "$10.00")
+    #expect(panelTotalUSD(["USD": 10.0, "CNY": 7.25, "credits": 500], tokens: noTokens, calls: 1) == "≈$11.00 + 500 credits")
+    #expect(panelTotalUSD(["CNY": 0.01], tokens: noTokens, calls: 1) == "≈<$0.01")
+    #expect(panelTotalUSD(["USD": 1.0, "KRW": 15000], tokens: noTokens, calls: 1) == "$1.00 + 15,000.00 KRW")
+    #expect(Panel.Day(calls: 3, tokens: Tokens(in: 100, out: 50), cost: ["USD": 242.64, "CNY": 30.89]).costLine == "≈$246.90")
+    #expect(Panel.Day(calls: 40, tokens: Tokens(in: 2_000_000), cost: [:]).costLine == "2M tokens · 40 calls")
     #expect(localizedWindowGroup("Claude and GPT") == "Claude and GPT")
 
     let report = try JSONDecoder().decode(UsageReport.self, from: Data("""

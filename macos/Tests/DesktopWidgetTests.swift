@@ -1,61 +1,90 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Loom
 
-@Test @MainActor func desktopWidgetConfigPersistenceAndSelection() throws {
+@Test @MainActor func desktopWidgetConfigPersistenceAndAddRemove() throws {
     let suiteName = "io.github.zynoo71.loom.tests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     let config = DesktopWidgetConfig(defaults: defaults, notifyLiveWidget: false)
-    #expect(config.enabled == true) // defaults to enabled, matching legacy desktopWidget
-    #expect(config.size == .medium)
+    #expect(DesktopWidgetSize.allCases == [.standard, .detailed])
+    #expect(DesktopWidgetSize.standard.width == 292 && DesktopWidgetSize.detailed.width == 368)
+    #expect(config.enabled == true)
+    #expect(config.size == .standard)
     #expect(config.source == .both)
-    #expect(config.displayMode == .both)
-    #expect(config.period == .today)
     #expect(config.selectedAgents.isEmpty)
-    #expect(config.selectedModels.isEmpty)
+    #expect(config.selectedVendors.isEmpty)
 
-    // The legacy defaults migrate: desktopWidget, and widgetAnchor as [anchorX, anchorTop, rightAligned].
+    #expect(DesktopWidgetSize(stored: "small") == .standard)
+    #expect(DesktopWidgetSize(stored: "medium") == .standard)
+    #expect(DesktopWidgetSize(stored: "large") == .detailed)
+
     let legacySuite = "io.github.zynoo71.loom.tests.legacy.\(UUID().uuidString)"
     let legacyDefaults = try #require(UserDefaults(suiteName: legacySuite))
     defer { legacyDefaults.removePersistentDomain(forName: legacySuite) }
     legacyDefaults.set(false, forKey: "desktopWidget")
-    legacyDefaults.set([40.0, 820.0, 0.0], forKey: "widgetAnchor") // left-aligned at x=40, top=820
+    legacyDefaults.set([40.0, 820.0, 0.0], forKey: "widgetAnchor")
     let migrated = DesktopWidgetConfig(defaults: legacyDefaults, notifyLiveWidget: false)
     #expect(migrated.enabled == false)
     #expect(migrated.savedTopRight(forWidth: 336) == CGPoint(x: 376, y: 820))
-    #expect(migrated.savedTopRight(forWidth: 292) == CGPoint(x: 332, y: 820)) // the left edge stays at x=40 across size changes
+    #expect(migrated.savedTopRight(forWidth: 292) == CGPoint(x: 332, y: 820))
 
-    config.toggle("agent:antigravity")
-    config.toggle("plan:kimi-code")
-    config.toggle("model:deepseek/deepseek-chat")
-    #expect(config.selectedAgents == ["agent:antigravity", "plan:kimi-code"])
-    #expect(config.selectedModels == ["model:deepseek/deepseek-chat"])
-    #expect(config.isSelected("agent:antigravity") == true)
-    #expect(config.isSelected("model:deepseek/deepseek-chat") == true)
+    let defaultAgents = ["agent:antigravity", "agent:codex", "agent:grok"]
+    let defaultVendors = ["vendor:deepseek", "vendor:openai"]
 
-    config.size = .large
-    config.period = .sevenDays
-    config.displayMode = .limits
+    #expect(config.shownAgentIDs(defaultActiveIDs: defaultAgents) == ["agent:antigravity", "agent:codex", "agent:grok"])
+    config.removeAgent("agent:grok", defaultActiveIDs: defaultAgents)
+    #expect(config.shownAgentIDs(defaultActiveIDs: defaultAgents) == ["agent:antigravity", "agent:codex"])
+    config.addAgent("agent:pi", defaultActiveIDs: defaultAgents)
+    #expect(config.shownAgentIDs(defaultActiveIDs: defaultAgents) == ["agent:antigravity", "agent:codex", "agent:pi"])
+
+    config.removeVendor("vendor:openai", defaultActiveIDs: defaultVendors)
+    #expect(config.shownVendorIDs(defaultActiveIDs: defaultVendors) == ["vendor:deepseek"])
+    config.addVendor("vendor:gemini", defaultActiveIDs: defaultVendors)
+    #expect(config.shownVendorIDs(defaultActiveIDs: defaultVendors) == ["vendor:deepseek", "vendor:gemini"])
+
+    config.size = .detailed
     config.saveTopRight(CGPoint(x: 1420, y: 880))
 
     let reloaded = DesktopWidgetConfig(defaults: defaults, notifyLiveWidget: false)
-    #expect(reloaded.size == .large)
+    #expect(reloaded.size == .detailed)
     #expect(reloaded.source == .both)
-    #expect(reloaded.period == .sevenDays)
-    #expect(reloaded.displayMode == .limits)
-    #expect(reloaded.selectedAgents == ["agent:antigravity", "plan:kimi-code"])
-    #expect(reloaded.selectedModels == ["model:deepseek/deepseek-chat"])
+    #expect(reloaded.selectedAgents == ["agent:antigravity", "agent:codex", "agent:pi"])
+    #expect(reloaded.selectedVendors == ["vendor:deepseek", "vendor:gemini"])
     #expect(reloaded.savedTopRight() == CGPoint(x: 1420, y: 880))
 
-    reloaded.clearModelSelection()
-    #expect(reloaded.selectedModels.isEmpty)
-    #expect(reloaded.selectedAgents.count == 2)
+    reloaded.clearVendorSelection()
+    #expect(!reloaded.hasCustomVendors && reloaded.selectedVendors.isEmpty)
+    #expect(reloaded.selectedAgents.count == 3)
 }
 
-@Test @MainActor func desktopWidgetShowsBothGroupsAndOnlyUserAddedModels() throws {
+@Test @MainActor func desktopWidgetDefaultsToAgyCodexGrokAndGroupsVendorsWithTop3Models() throws {
     let limits = [
+        Limit(
+            name: "codex",
+            kind: .agent,
+            title: "Codex",
+            logo: "codex",
+            plan: "Pro",
+            windows: [LimitWindow(minutes: 10080, monthly: false, used: 7, resets_at: nil)],
+            balance: nil,
+            error: nil,
+            checked_at: nil
+        ),
+        Limit(
+            name: "grok",
+            kind: .agent,
+            title: "Grok",
+            logo: "grok",
+            plan: "SuperGrok",
+            windows: [LimitWindow(minutes: 10080, monthly: false, used: 1, resets_at: nil)],
+            balance: nil,
+            error: nil,
+            checked_at: nil
+        ),
         Limit(
             name: "antigravity",
             kind: .agent,
@@ -72,47 +101,28 @@ import Testing
             error: nil,
             checked_at: nil
         ),
-        Limit(
-            name: "codex",
-            kind: .agent,
-            title: "Codex",
-            logo: "codex",
-            plan: "Pro",
-            windows: [LimitWindow(minutes: 10080, monthly: false, used: 0, resets_at: nil)],
-            balance: nil,
-            error: nil,
-            checked_at: nil
-        ),
-        Limit(
-            name: "kimi-code",
-            kind: .plan,
-            title: "Kimi Code",
-            logo: nil,
-            plan: nil,
-            windows: [
-                LimitWindow(minutes: 300, monthly: false, used: 22, resets_at: nil),
-                LimitWindow(minutes: 10080, monthly: false, used: 45, resets_at: nil),
-            ],
-            balance: nil,
-            error: nil,
-            checked_at: nil
-        ),
+    ]
+    let agentsShown = [
+        AgentShown(name: "codex", title: "Codex", logo: "codex", hidden: false),
+        AgentShown(name: "grok", title: "Grok", logo: "grok", hidden: false),
+        AgentShown(name: "pi", title: "Pi", logo: "pi", hidden: false),
+        AgentShown(name: "antigravity", title: "Antigravity", logo: "antigravity", hidden: false),
     ]
 
-    // The report holds both the models called through Loom and an agent's own (gemini-4-carbon).
     let report = try JSONDecoder().decode(UsageReport.self, from: Data("""
     {
       "period": "today",
-      "since": "2026-11-13T00:00:00Z",
+      "since": "2026-12-08T00:00:00Z",
       "bucket": "hour",
-      "totals": {"calls": 10, "errors": 0, "in": 4000, "out": 2000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 1.5}},
+      "totals": {"calls": 18, "errors": 0, "in": 62000, "out": 28000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 2.45}},
       "models": [
-        {"name": "deepseek/deepseek-chat", "provider": "deepseek", "calls": 6, "errors": 0, "in": 2000, "out": 1000, "cost": {"USD": 0.3}},
-        {"name": "openai/gpt-5.4", "provider": "openai", "calls": 4, "errors": 0, "in": 2000, "out": 1000, "cost": {"USD": 1.2}}
+        {"name": "openai/gpt-5.4-mini", "provider": "openai", "calls": 3, "errors": 0, "in": 8000, "out": 4000, "cost": {"USD": 0.15}},
+        {"name": "openai/gpt-5.4", "provider": "openai", "calls": 8, "errors": 0, "in": 30000, "out": 15000, "cost": {"USD": 1.60}},
+        {"name": "openai/o4-pro", "provider": "openai", "calls": 5, "errors": 0, "in": 18000, "out": 7000, "cost": {"USD": 0.65}},
+        {"name": "openai/gpt-4.1-nano", "provider": "openai", "calls": 2, "errors": 0, "in": 2000, "out": 1000, "cost": {"USD": 0.05}}
       ],
       "providers": [
-        {"name": "deepseek", "calls": 6, "errors": 0, "in": 2000, "out": 1000, "cost": {"USD": 0.3}},
-        {"name": "openai", "calls": 4, "errors": 0, "in": 2000, "out": 1000, "cost": {"USD": 1.2}}
+        {"name": "openai", "calls": 18, "errors": 0, "in": 58000, "out": 27000, "cost": {"USD": 2.45}}
       ],
       "direct": [
         {
@@ -137,25 +147,6 @@ import Testing
         [Provider].self,
         from: Data(#"[{"id": "deepseek", "name": "DeepSeek"}, {"id": "openai", "name": "OpenAI"}]"#.utf8)
     )
-
-    let infoWithUserModels = try JSONDecoder().decode(Info.self, from: Data("""
-    {
-      "version": "test",
-      "base_url": "http://127.0.0.1:8489/v1",
-      "apis": [],
-      "models": [
-        {"id": "deepseek/deepseek-chat", "kind": "text", "apis": ["/v1/chat/completions"]},
-        {"id": "openai/gpt-5.4", "kind": "text", "apis": ["/v1/chat/completions"]}
-      ]
-    }
-    """.utf8))
-
-    let emptyInfo = try JSONDecoder().decode(Info.self, from: Data("""
-    {"version": "test", "base_url": "http://127.0.0.1:8489/v1", "apis": [], "models": []}
-    """.utf8))
-
-    // Source .both shows the coding agents and the coding plans (kind .plan: Kimi Code) alongside the models the
-    // user added; the pay-as-you-go providers (DeepSeek, OpenAI) never show among the agents.
     let balances = [
         Limit(
             name: "deepseek",
@@ -169,111 +160,79 @@ import Testing
             checked_at: nil
         ),
     ]
-    let bothSnapshot = DesktopWidgetDataBuilder.buildSnapshot(
+
+    let snapshot = DesktopWidgetDataBuilder.buildSnapshot(
         limits: limits,
         balances: balances,
         usage: report,
         providers: providers,
-        info: infoWithUserModels,
+        agentsShown: agentsShown,
         source: .both,
         selectedAgents: [],
-        selectedModels: []
+        selectedVendors: []
     )
-    #expect(bothSnapshot.agents.map(\.id) == ["agent:antigravity", "agent:codex", "plan:kimi-code"])
-    #expect(!bothSnapshot.agents.contains { $0.id == "plan:deepseek" || $0.id == "plan:openai" })
-    let kimiPlan = try #require(bothSnapshot.agents.first { $0.id == "plan:kimi-code" })
-    #expect(kimiPlan.isPlan == true && kimiPlan.windows.count == 2)
+
+    // Default agents show Antigravity, Codex, Grok in that exact order, leaving Pi in the bottom Add drawer.
+    #expect(snapshot.agents.map(\.id) == ["agent:antigravity", "agent:codex", "agent:grok"])
     let agentChoices = DesktopWidgetDataBuilder.availableAgentChoices(
         limits: limits,
-        agentsShown: [],
-        usage30d: report,
+        agentsShown: agentsShown,
+        usage: report,
         providers: providers
     )
-    #expect(agentChoices.map(\.id) == ["agent:antigravity", "agent:codex", "plan:kimi-code"])
+    #expect(agentChoices.filter(\.defaultActive).map(\.id) == ["agent:antigravity", "agent:codex", "agent:grok"])
+    #expect(agentChoices.first { $0.id == "agent:pi" }?.defaultActive == false)
 
-    #expect(bothSnapshot.models.map(\.id) == ["model:openai/gpt-5.4", "model:deepseek/deepseek-chat"])
-    let deepseekModel = try #require(bothSnapshot.models.first { $0.id == "model:deepseek/deepseek-chat" })
-    #expect(deepseekModel.balance == Balance(currency: "CNY", amount: 71.94, parts: nil))
-    #expect(panelBalance(deepseekModel.balance) == "¥71.94")
-    let openaiModel = try #require(bothSnapshot.models.first { $0.id == "model:openai/gpt-5.4" })
-    #expect(openaiModel.balance == nil)
+    // Vendors group models by provider: DeepSeek has balance but 0 usage (not expandable), OpenAI has usage and Top 3 models.
+    #expect(snapshot.vendors.map(\.id) == ["vendor:deepseek", "vendor:openai"])
+    let deepseek = try #require(snapshot.vendors.first { $0.id == "vendor:deepseek" })
+    #expect(!deepseek.hasUsage && deepseek.topModels.isEmpty)
+    #expect(desktopWidgetVendorFigures(deepseek, size: .standard).spend == nil)
+    #expect(desktopWidgetVendorFigures(deepseek, size: .standard).balance == "Bal ¥71.94")
 
-    // The widget's money has two decimals: under a cent is <$0.01 (never <$0.0001), and a third digit rounds.
-    #expect(desktopWidgetCost(["USD": 0.00003]) == "<$0.01")
-    // A model's row: what it cost and its provider's balance; Spend only leaves the balance (the account's, no spend) out.
-    #expect(desktopWidgetModelFigures(deepseekModel, mode: .both).balance == "Bal ¥71.94")
-    #expect(desktopWidgetModelFigures(deepseekModel, mode: .limits).balance == "Bal ¥71.94")
-    #expect(desktopWidgetModelFigures(deepseekModel, mode: .spend).balance == nil)
-    #expect(desktopWidgetModelFigures(deepseekModel, mode: .spend).spend == desktopWidgetModelFigures(deepseekModel, mode: .both).spend)
-    #expect(desktopWidgetCost(["USD": 0.126]) == "$0.13")
-    #expect(desktopWidgetCost(["CNY": 71.94]) == "¥71.94")
+    let openai = try #require(snapshot.vendors.first { $0.id == "vendor:openai" })
+    #expect(openai.hasUsage)
+    #expect(openai.topModels.count == 3)
+    #expect(openai.topModels.map(\.name) == ["gpt-5.4", "o4-pro", "gpt-5.4-mini"])
 
-    // Antigravity keeps both its window groups (Gemini, Claude and GPT) and its own models.
-    let antigravity = try #require(bothSnapshot.agents.first { $0.id == "agent:antigravity" })
-    #expect(windowGroups(antigravity.windows).map { $0.name ?? "" } == ["Gemini", "Claude and GPT"])
-    #expect(antigravity.windows.count == 4)
-    #expect(antigravity.subModels.map(\.name) == ["gemini-4-carbon"])
-
-    // An agent's own models (gemini-4-carbon) never show among the models the user added: with none added in Loom
-    // (emptyInfo), the list of models is empty.
+    // Direct agent models never leak into vendor cards when no providers are configured.
+    let emptyInfo = try JSONDecoder().decode(Info.self, from: Data("""
+    {"version": "test", "base_url": "http://127.0.0.1:8489/v1", "apis": [], "models": []}
+    """.utf8))
     let noneAddedSnapshot = DesktopWidgetDataBuilder.buildSnapshot(
         limits: limits,
         usage: report,
-        providers: providers,
+        providers: [],
         info: emptyInfo,
         source: .both,
         selectedAgents: [],
-        selectedModels: []
+        selectedVendors: []
     )
-    #expect(noneAddedSnapshot.models.isEmpty)
-    #expect(DesktopWidgetDataBuilder.availableModelChoices(
-        usage30d: report,
-        providers: providers,
-        info: emptyInfo
-    ).isEmpty)
+    #expect(noneAddedSnapshot.vendors.isEmpty)
 
-    // Models added but none called in the period: none shown until the user picks, and none ticked in Settings.
-    let unusedSnapshot = DesktopWidgetDataBuilder.buildSnapshot(
-        limits: limits,
-        usage: nil,
-        providers: providers,
-        info: infoWithUserModels,
-        source: .both,
-        selectedAgents: [],
-        selectedModels: []
-    )
-    #expect(unusedSnapshot.models.isEmpty)
-    let unusedChoices = DesktopWidgetDataBuilder.availableModelChoices(usage30d: nil, providers: providers, info: infoWithUserModels)
-    #expect(unusedChoices.count == 2 && !unusedChoices.contains(where: \.defaultActive))
-    // One the user picked is shown, called or not.
-    let pickedSnapshot = DesktopWidgetDataBuilder.buildSnapshot(
-        limits: limits,
-        usage: nil,
-        providers: providers,
-        info: infoWithUserModels,
-        source: .both,
-        selectedAgents: [],
-        selectedModels: ["model:openai/gpt-5.4"]
-    )
-    #expect(pickedSnapshot.models.map(\.id) == ["model:openai/gpt-5.4"])
-
-    #expect(DesktopWidgetSource.both.label == "Agents & Models")
+    #expect(DesktopWidgetCostCheck.verifyRounding())
     L10n.$testOverride.withValue(.zh) {
         #expect(DesktopWidgetSource.both.label == "代理与模型")
-        #expect(DesktopWidgetSize.medium.label == "标准")
-        #expect(DesktopWidgetSize.large.label == "详细")
+        #expect(DesktopWidgetSize.standard.label == "标准")
+        #expect(DesktopWidgetSize.detailed.label == "详细")
     }
 }
 
-@Test @MainActor func desktopWidgetOpacityAndAlipayStyleReordering() throws {
+private enum DesktopWidgetCostCheck {
+    static func verifyRounding() -> Bool {
+        desktopWidgetCost(["USD": 0.00003]) == "<$0.01"
+            && desktopWidgetCost(["USD": 0.126]) == "$0.13"
+            && desktopWidgetCost(["CNY": 71.94]) == "¥71.94"
+    }
+}
+
+@Test @MainActor func desktopWidgetDirectCardDragReordering() throws {
     let suiteName = "io.github.zynoo71.loom.tests.reorder.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     let config = DesktopWidgetConfig(defaults: defaults, notifyLiveWidget: false)
     #expect(abs(config.opacity - 0.88) < 0.001)
-
-    // Opacity is clamped to its floor, and persists (checked on reload below).
     config.opacity = 0.05
     #expect(abs(config.opacity - 0.20) < 0.001)
     config.opacity = 0.65
@@ -291,33 +250,300 @@ import Testing
               balance: nil, error: nil, checked_at: nil),
     ]
 
-    // Dragging reorders at once, even before any checkbox is toggled (Automatic mode).
-    config.reorderAgents(["agent:antigravity", "agent:codex", "agent:grok"])
-    let autoOrderedSnapshot = DesktopWidgetDataBuilder.buildSnapshot(
+    // Direct card drag on the widget swaps Codex ahead of Antigravity without touching checkboxes.
+    config.reorderAgents(["agent:codex", "agent:antigravity", "agent:grok"])
+    let reorderedSnapshot = DesktopWidgetDataBuilder.buildSnapshot(
         limits: limits,
         usage: nil,
         providers: [],
-        info: nil,
         source: .agents,
         selectedAgents: config.selectedAgents,
-        selectedModels: config.selectedModels,
         agentOrder: config.agentOrder,
         hasCustomAgents: config.hasCustomAgents
     )
-    #expect(autoOrderedSnapshot.agents.map(\.id) == ["agent:antigravity", "agent:codex", "agent:grok"])
+    #expect(reorderedSnapshot.agents.map(\.id) == ["agent:codex", "agent:antigravity", "agent:grok"])
 
-    // Unchecking the middle agent keeps the others in the dragged order.
-    let defaultActive = ["agent:antigravity", "agent:codex", "agent:grok"]
-    config.toggle("agent:codex", defaultActiveIDs: defaultActive, currentRowOrder: config.agentOrder)
+    // Deleting Codex via the red minus button keeps the remaining agents in their dragged order.
+    let defaultAgents = ["agent:antigravity", "agent:codex", "agent:grok"]
+    config.removeAgent("agent:codex", defaultActiveIDs: defaultAgents)
     #expect(config.hasCustomAgents == true)
     #expect(config.selectedAgents == ["agent:antigravity", "agent:grok"])
 
-    // Dragging Grok above Antigravity updates both agentOrder and selectedAgents.
-    config.reorderAgents(["agent:grok", "agent:antigravity", "agent:codex"])
+    config.reorderAgents(["agent:grok", "agent:antigravity"])
     #expect(config.selectedAgents == ["agent:grok", "agent:antigravity"])
 
     let reloaded = DesktopWidgetConfig(defaults: defaults, notifyLiveWidget: false)
     #expect(abs(reloaded.opacity - 0.65) < 0.001)
-    #expect(reloaded.agentOrder == ["agent:grok", "agent:antigravity", "agent:codex"])
     #expect(reloaded.selectedAgents == ["agent:grok", "agent:antigravity"])
+}
+
+@Suite(.serialized) @MainActor struct SharedAppStateTests {}
+
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetWindowGrowsCleanlyFromEmptyLaunchToPopulatedCards() throws {
+        let savedLimits = Store.shared.limits
+        let savedUsage = Store.shared.usage
+        let savedProviders = Catalog.shared.providers
+        defer {
+            Store.shared.limits = savedLimits
+            Store.shared.usage = savedUsage
+            Catalog.shared.remember(savedProviders)
+        }
+
+        Store.shared.limits = []
+        Store.shared.usage = nil
+        Catalog.shared.remember([])
+
+        let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(x: 200, y: 200, width: 292, height: 160))
+        var latestSize = CGSize.zero
+        let host = NSHostingView(
+            rootView: DesktopWidgetRootView()
+                .fixedSize()
+                .onGeometryChange(for: CGSize.self, of: \.size) { size in
+                    latestSize = CGSize(width: ceil(size.width), height: ceil(size.height))
+                    widgetWindow.setFrame(
+                        NSRect(x: 200, y: 800 - latestSize.height, width: latestSize.width, height: latestSize.height),
+                        display: true
+                    )
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+        )
+        host.safeAreaRegions = []
+        let fit0 = host.fittingSize
+        host.sizingOptions = []
+        let glass = NSGlassEffectView()
+        glass.contentView = host
+        widgetWindow.contentView = glass
+        widgetWindow.setFrame(NSRect(x: 200, y: 800 - ceil(fit0.height), width: ceil(fit0.width), height: ceil(fit0.height)), display: true)
+        widgetWindow.orderFrontRegardless()
+        defer { widgetWindow.orderOut(nil) }
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        let emptyHeight = widgetWindow.frame.height
+        #expect(emptyHeight > 60 && emptyHeight < 200)
+
+        Store.shared.limits = [
+            Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [
+                LimitWindow(minutes: 300, monthly: false, used: 15, resets_at: nil, group: "Gemini"),
+                LimitWindow(minutes: 300, monthly: false, used: 17, resets_at: nil, group: "Claude and GPT"),
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 14, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "grok", kind: .agent, title: "Grok", logo: "grok", plan: "SuperGrok", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 1, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+        ]
+        Catalog.shared.remember([
+            Provider(knownOnlyByID: "deepseek"),
+            Provider(knownOnlyByID: "openai"),
+            Provider(knownOnlyByID: "anthropic"),
+            Provider(knownOnlyByID: "gemini"),
+        ])
+        Store.shared.usage = try JSONDecoder().decode(UsageReport.self, from: Data("""
+        {
+          "period": "today",
+          "since": "2026-12-08T00:00:00Z",
+          "bucket": "hour",
+          "totals": {"calls": 30, "errors": 0, "in": 200000, "out": 60000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 8.5}},
+          "models": [],
+          "providers": [
+            {"name": "deepseek", "calls": 10, "errors": 0, "in": 60000, "out": 20000, "cost": {"CNY": 6.4}},
+            {"name": "openai", "calls": 10, "errors": 0, "in": 60000, "out": 20000, "cost": {"USD": 4.2}},
+            {"name": "anthropic", "calls": 6, "errors": 0, "in": 50000, "out": 10000, "cost": {"USD": 3.1}},
+            {"name": "gemini", "calls": 4, "errors": 0, "in": 30000, "out": 10000, "cost": {"USD": 1.2}}
+          ],
+          "series": []
+        }
+        """.utf8))
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        host.layoutSubtreeIfNeeded()
+        #expect(widgetWindow.frame.height > 330 && abs(widgetWindow.frame.height - latestSize.height) <= 1)
+        #expect(abs(host.frame.height - glass.bounds.height) <= 1)
+    }
+}
+
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetCanvasResizesGlassWithoutMovingWindowFrame() throws {
+        let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
+        let shadow = PanelShadowView(frame: canvas.bounds)
+        let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 220))
+        let glass = NSGlassEffectView(frame: NSRect(x: 28, y: 20, width: 292, height: 220))
+        glass.cornerRadius = 16
+        glass.contentView = container
+        canvas.addSubview(shadow)
+        canvas.addSubview(glass)
+        canvas.glassView = glass
+
+        let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(x: 900, y: -120, width: 424, height: 1016))
+        widgetWindow.contentView = canvas
+        widgetWindow.glassView = glass
+        widgetWindow.orderFrontRegardless()
+        defer { widgetWindow.orderOut(nil) }
+
+        let initialWindowFrame = widgetWindow.frame
+        #expect(initialWindowFrame.minY == -120 && initialWindowFrame.height == 1016)
+
+        for expandedHeight in stride(from: CGFloat(220), through: 410, by: 19) {
+            let pillRect = NSRect(x: 28, y: 20, width: 292, height: expandedHeight)
+            glass.frame = pillRect
+            container.frame = NSRect(origin: .zero, size: pillRect.size)
+            shadow.updatePill(rect: pillRect, cornerRadius: 16)
+        }
+
+        #expect(widgetWindow.frame == initialWindowFrame)
+        #expect(glass.frame.height == 410)
+        #expect(canvas.hitTest(NSPoint(x: 160, y: 1016 - 200)) != nil)
+        #expect(canvas.hitTest(NSPoint(x: 160, y: 1016 - 600)) == nil)
+    }
+}
+
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetWindowDragsFromHeaderAndLeavesCardAreaForReordering() throws {
+        let controller = DesktopWidgetController.shared
+        controller.clearAllCardFrames()
+        defer { controller.clearAllCardFrames() }
+
+        let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
+        let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 320))
+        let host = NSHostingView(rootView: Color.clear.frame(width: 292, height: 320))
+        host.frame = NSRect(x: 0, y: 0, width: 292, height: 320)
+        container.addSubview(host)
+
+        let glass = NSGlassEffectView(frame: NSRect(x: 28, y: 20, width: 292, height: 320))
+        glass.contentView = container
+        canvas.addSubview(glass)
+        canvas.glassView = glass
+
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let startOrigin = NSPoint(x: round(screen.minX + 200), y: round(screen.maxY - 120 - 1016 + 20))
+        let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(origin: startOrigin, size: canvas.frame.size))
+        widgetWindow.contentView = canvas
+        widgetWindow.glassView = glass
+        widgetWindow.hostView = host
+        widgetWindow.orderFrontRegardless()
+        defer { widgetWindow.orderOut(nil) }
+
+        var dragFinishedCount = 0
+        widgetWindow.onWindowDragFinished = { dragFinishedCount += 1 }
+        controller.scrollViewport = CGRect(x: 0, y: 60, width: 292, height: 260)
+        controller.setCardFrame(CGRect(x: 10, y: 70, width: 272, height: 120), for: "agent:antigravity")
+
+        func mouse(_ type: NSEvent.EventType, windowPoint: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type,
+                location: windowPoint,
+                modifierFlags: [],
+                timestamp: 1,
+                windowNumber: widgetWindow.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            ))
+        }
+
+        let headerPoint = NSPoint(x: 120, y: 1016 - 40)
+        widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: headerPoint))
+        widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: headerPoint.x + 48, y: headerPoint.y - 36)))
+        widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: headerPoint))
+
+        #expect(widgetWindow.frame.origin == NSPoint(x: startOrigin.x + 48, y: startOrigin.y - 36))
+        #expect(dragFinishedCount == 1)
+
+        let originAfterHeaderDrag = widgetWindow.frame.origin
+        let cardPoint = NSPoint(x: 120, y: 1016 - 140)
+        widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: cardPoint))
+        widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: cardPoint.x + 40, y: cardPoint.y - 25)))
+        widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: cardPoint))
+
+        #expect(widgetWindow.frame.origin == originAfterHeaderDrag)
+        #expect(dragFinishedCount == 1)
+
+        let outsideGlassPoint = NSPoint(x: 120, y: 1016 - 600)
+        widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: outsideGlassPoint))
+        widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: outsideGlassPoint.x + 40, y: outsideGlassPoint.y - 25)))
+        widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: outsideGlassPoint))
+
+        #expect(widgetWindow.frame.origin == originAfterHeaderDrag)
+        #expect(dragFinishedCount == 1)
+    }
+}
+
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetSwitchesBetweenStandardAndDetailedSizesWithoutStaleGlassHeight() throws {
+        let config = DesktopWidgetConfig.shared
+        let controller = DesktopWidgetController.shared
+        let savedEnabled = config.enabled
+        let savedSize = config.size
+        let savedSource = config.source
+        let savedLimits = Store.shared.limits
+        let savedBalances = Store.shared.balances
+        let savedUsage = Store.shared.usage
+        let savedAgents = Store.shared.agentsShown
+        let savedProviders = Catalog.shared.providers
+        let savedAnchor = UserDefaults.standard.object(forKey: "widgetAnchor")
+        controller.refreshesWhileVisible = false
+        defer {
+            config.enabled = savedEnabled
+            config.size = savedSize
+            config.source = savedSource
+            Store.shared.limits = savedLimits
+            Store.shared.balances = savedBalances
+            Store.shared.usage = savedUsage
+            Store.shared.agentsShown = savedAgents
+            Catalog.shared.remember(savedProviders)
+            controller.hideWindow()
+            controller.refreshesWhileVisible = true
+            UserDefaults.standard.set(savedAnchor, forKey: "widgetAnchor")
+        }
+
+        Store.shared.agentsShown = []
+        Store.shared.limits = [
+            Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [
+                LimitWindow(minutes: 300, monthly: false, used: 8, resets_at: nil, group: "Gemini"),
+                LimitWindow(minutes: 10080, monthly: false, used: 45, resets_at: nil, group: "Gemini"),
+                LimitWindow(minutes: 300, monthly: false, used: 0, resets_at: nil, group: "Claude & GPT"),
+                LimitWindow(minutes: 10080, monthly: false, used: 100, resets_at: nil, group: "Claude & GPT"),
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 15, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "grok", kind: .agent, title: "Grok", logo: "grok", plan: "SuperGrok", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 2, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+        ]
+        Catalog.shared.remember([
+            Provider(knownOnlyByID: "deepseek"),
+            Provider(knownOnlyByID: "openai"),
+            Provider(knownOnlyByID: "anthropic"),
+            Provider(knownOnlyByID: "gemini"),
+        ])
+        Store.shared.usage = nil
+
+        config.source = .both
+        config.size = .standard
+        config.enabled = true
+        controller.syncVisibility()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        let standardGlass = controller.currentGlassFrameInCanvas
+        #expect(abs(standardGlass.width - DesktopWidgetSize.standard.width) <= 1)
+        #expect(standardGlass.height > 200 && standardGlass.height < 520)
+
+        config.size = .detailed
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+
+        let detailedGlass = controller.currentGlassFrameInCanvas
+        #expect(abs(detailedGlass.width - DesktopWidgetSize.detailed.width) <= 1)
+        #expect(detailedGlass.height > standardGlass.height + 60)
+
+        config.size = .standard
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+
+        let restoredStandardGlass = controller.currentGlassFrameInCanvas
+        #expect(abs(restoredStandardGlass.width - DesktopWidgetSize.standard.width) <= 1)
+        #expect(abs(restoredStandardGlass.height - standardGlass.height) <= 2)
+    }
 }

@@ -375,7 +375,7 @@ struct ModelsCard: View {
             if candidates.models.count > Self.filterFieldThresholdCount {
                 TextField(L("Filter \(candidates.models.count) models…"), text: filter).textFieldStyle(Field())
             }
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 let columnMinimumWidth = max(Self.pickColumnMinimumWidth, widestLabel.rounded(.up) + Self.checkboxClearanceWidth)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: columnMinimumWidth), spacing: Self.pickColumnSpacing, alignment: .leading)], alignment: .leading, spacing: 1) {
                     if candidates.models.isEmpty { Text(L("Nothing new to add")).foregroundStyle(Ink.muted) }
@@ -388,7 +388,9 @@ struct ModelsCard: View {
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
+                .hideAppKitScrollers()
             }
+            .scrollIndicators(.never)
             .frame(maxHeight: Self.pickListMaximumHeight)
             .bg(Ink.well, in: .rect(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Ink.line, lineWidth: 1))

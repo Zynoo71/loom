@@ -43,7 +43,12 @@ struct MainView: View {
             .tint(Ink.tint)
             .containerBackground(AnyShapeStyle(Color.clear), for: .window)
         .onChange(of: tab, initial: true) { hiddenTab, shownTab in
-            if hiddenTab != shownTab { sizeWhenHidden[hiddenTab] = pageSize.value }
+            if hiddenTab != shownTab {
+                sizeWhenHidden[hiddenTab] = pageSize.value
+                if shownTab != .settings && DesktopWidgetController.shared.isCustomizationDialogPresented {
+                    DesktopWidgetController.shared.dismissCustomizationDialog()
+                }
+            }
             Shown.shared.page = shownTab
             if !visitedTabs.contains(shownTab) { visitedTabs.append(shownTab) }
         }
@@ -213,27 +218,32 @@ private struct WorkspaceShell: View {
 
     var body: some View {
         let _ = L10n.shared.language
-        HStack(alignment: .top, spacing: 0) {
-            Sidebar(tab: $tab)
-            Rectangle().fill(Ink.line).frame(width: 1)
-            ZStack(alignment: .topLeading) {
-                ForEach(pages) { pageTab in
-                    let isShown = pageTab == tab
-                    let sizeKeptWhileHidden = frozen[pageTab] ?? size.value
-                    page(of: pageTab)
-                        .environment(\.pageShown, isShown)
-                        .environment(\.workspaceTitle, pageTab.title)
-                        .frame(width: isShown ? nil : sizeKeptWhileHidden.width, height: isShown ? nil : sizeKeptWhileHidden.height)
-                        .frame(width: isShown ? nil : 0, height: isShown ? nil : 0, alignment: .topLeading)
-                        .opacity(isShown ? 1 : 0)
-                        .allowsHitTesting(isShown)
-                        .accessibilityHidden(!isShown)
+        ZStack {
+            HStack(alignment: .top, spacing: 0) {
+                Sidebar(tab: $tab)
+                Rectangle().fill(Ink.line).frame(width: 1)
+                ZStack(alignment: .topLeading) {
+                    ForEach(pages) { pageTab in
+                        let isShown = pageTab == tab
+                        let sizeKeptWhileHidden = frozen[pageTab] ?? size.value
+                        page(of: pageTab)
+                            .environment(\.pageShown, isShown)
+                            .environment(\.workspaceTitle, pageTab.title)
+                            .frame(width: isShown ? nil : sizeKeptWhileHidden.width, height: isShown ? nil : sizeKeptWhileHidden.height)
+                            .frame(width: isShown ? nil : 0, height: isShown ? nil : 0, alignment: .topLeading)
+                            .opacity(isShown ? 1 : 0)
+                            .allowsHitTesting(isShown)
+                            .accessibilityHidden(!isShown)
+                    }
                 }
+                .transaction(value: tab) { $0.animation = nil }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Ink.page)
+                .onGeometryChange(for: CGSize.self, of: \.size) { size.value = $0 }
             }
-            .transaction(value: tab) { $0.animation = nil }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Ink.page)
-            .onGeometryChange(for: CGSize.self, of: \.size) { size.value = $0 }
+
+            PanelWidgetSettingsOverlay()
+                .zIndex(10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Ink.ground)
@@ -242,5 +252,23 @@ private struct WorkspaceShell: View {
         .toolbarVisibility(.hidden, for: .windowToolbar)
         .font(.ui())
         .foregroundStyle(Ink.fg)
+    }
+}
+
+private struct PanelWidgetSettingsOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var widgetController: DesktopWidgetController { DesktopWidgetController.shared }
+
+    var body: some View {
+        let motionAllowed = Store.shared.motion && !reduceMotion
+        ZStack {
+            if widgetController.isCustomizationDialogPresented {
+                PanelWidgetSettingsDialog {
+                    widgetController.dismissCustomizationDialog()
+                }
+            }
+        }
+        .allowsHitTesting(widgetController.isCustomizationDialogPresented)
+        .animation(motionAllowed ? .spring(duration: 0.22, bounce: 0) : nil, value: widgetController.isCustomizationDialogPresented)
     }
 }

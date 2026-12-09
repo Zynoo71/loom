@@ -38,6 +38,7 @@ type Window struct {
 	UsedPercent     float64   `json:"used"`              // 0–100
 	ResetsAt        time.Time `json:"resets_at,omitzero"`
 	Group           string    `json:"group,omitempty"` // the models it is for, when a plan has limits for each (Antigravity)
+	Paused          bool      `json:"paused,omitempty"`
 }
 
 const (

@@ -23,17 +23,34 @@ struct Info: Decodable {
     }
 }
 
-struct Figures: Decodable, Equatable {
+struct Figures: Decodable, Equatable, Sendable {
     let calls: Int, errors: Int, `in`: Int, out: Int, cache_read: Int, reasoning: Int, unpriced: Int
     let cache_write: Int?
     let cost: [String: Double]?
 
     var tokens: Tokens { Tokens(in: `in`, out: out, cacheRead: cache_read, cacheWrite: cache_write ?? 0) }
+
+    func merging(_ other: Figures) -> Figures {
+        var combinedCost = cost ?? [:]
+        for (currency, amount) in other.cost ?? [:] { combinedCost[currency, default: 0] += amount }
+        let combinedCacheWrite = (cache_write ?? 0) + (other.cache_write ?? 0)
+        return Figures(
+            calls: calls + other.calls,
+            errors: errors + other.errors,
+            in: `in` + other.in,
+            out: out + other.out,
+            cache_read: cache_read + other.cache_read,
+            reasoning: reasoning + other.reasoning,
+            unpriced: unpriced + other.unpriced,
+            cache_write: (cache_write != nil || other.cache_write != nil) ? combinedCacheWrite : nil,
+            cost: combinedCost.isEmpty ? nil : combinedCost
+        )
+    }
 }
 
 /// The gateway's answer to GET /usage.
-struct UsageReport: Decodable, Equatable {
-    struct Group: Decodable, Identifiable, Equatable {
+struct UsageReport: Decodable, Equatable, Sendable {
+    struct Group: Decodable, Identifiable, Equatable, Sendable {
         let name: String
         let provider: String?
         let agent: String? // a client's, when it is a known agent (GET /agents' name)
@@ -43,11 +60,13 @@ struct UsageReport: Decodable, Equatable {
         let cost: [String: Double]?
         let models: [Group]?    // a direct agent's, the dearest first
         let series: [Figures]?  // a direct agent's, in the report's series' hours or days
+        var hours: [[Figures]]? = nil
+        var grid: [[Figures]]? = nil
         var id: String { name }
         var tokens: Tokens { Tokens(in: `in`, out: out, cacheRead: cache_read ?? 0, cacheWrite: cache_write ?? 0) }
         var cacheHitShare: Double? { tokens.cacheHitShare }
     }
-    struct Point: Decodable, Identifiable, Equatable {
+    struct Point: Decodable, Identifiable, Equatable, Sendable {
         let time: String
         let calls: Int, `in`: Int, out: Int
         let cost: [String: Double]?
@@ -63,6 +82,7 @@ struct UsageReport: Decodable, Equatable {
     let direct: [Group]? // by agent: what the agents called their own services for, not through Loom
     let series: [Point]
     let hours: [[Figures]]? // 7d and 30d: by weekday, Monday first, then by hour of the day
+    var grid: [[Figures]]? = nil
 
     /// Through Loom and directly to the agents' own services together.
     var allTotals: Figures {
@@ -92,6 +112,31 @@ struct UsageReport: Decodable, Equatable {
             }
             return Point(time: point.time, calls: calls, in: input, out: output, cost: cost.isEmpty ? nil : cost)
         }
+    }
+
+    var allHours: [[Figures]]? {
+        Self.mergeMatrices(base: hours, direct: direct ?? [], pick: \.hours)
+    }
+
+    var allGrid: [[Figures]]? {
+        Self.mergeMatrices(base: grid, direct: direct ?? [], pick: \.grid)
+    }
+
+    private static func mergeMatrices(
+        base: [[Figures]]?,
+        direct: [Group],
+        pick: (Group) -> [[Figures]]?
+    ) -> [[Figures]]? {
+        guard var merged = base, !merged.isEmpty else { return nil }
+        for agent in direct {
+            guard let matrix = pick(agent) else { continue }
+            for row in 0..<min(merged.count, matrix.count) {
+                for col in 0..<min(merged[row].count, matrix[row].count) {
+                    merged[row][col] = merged[row][col].merging(matrix[row][col])
+                }
+            }
+        }
+        return merged
     }
 }
 
@@ -183,8 +228,8 @@ struct Recording: Codable, Equatable {
 }
 
 /// An agent of GET /config/agents.
-struct AgentShown: Decodable, Identifiable {
-    struct List: Decodable { let agents: [AgentShown] }
+struct AgentShown: Decodable, Identifiable, Equatable, Sendable {
+    struct List: Decodable, Sendable { let agents: [AgentShown] }
     let name: String, title: String, logo: String
     var hidden: Bool
     var id: String { name }
@@ -196,6 +241,7 @@ struct LimitWindow: Decodable, Hashable {
     let used: Double
     let resets_at: String?
     var group: String? = nil // the models it is for, when a plan has limits for each (Antigravity)
+    var paused: Bool? = nil
 }
 
 struct Health: Decodable {
@@ -203,8 +249,8 @@ struct Health: Decodable {
 }
 
 /// A provider of GET /healthz.
-struct Provider: Decodable, Identifiable {
-    struct Key: Decodable { let env: String?; let note: String?; let source: String; let hint: String?; let cooling: Bool? }
+struct Provider: Decodable, Identifiable, Equatable {
+    struct Key: Decodable, Equatable { let env: String?; let note: String?; let source: String; let hint: String?; let cooling: Bool? }
     let id: String
     let name: String?
     let title: String? // its name as the gateway settles it: its own, else its preset's site's (Kimi Global), else its id

@@ -36,6 +36,7 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 					Name    string `json:"name"`
 					Buckets []struct {
 						Window            string    `json:"window"`
+						Disabled          bool      `json:"disabled"`
 						RemainingFraction float64   `json:"remaining_fraction"`
 						ResetTime         time.Time `json:"reset_time"`
 					} `json:"buckets"`
@@ -53,9 +54,16 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 		for _, bucket := range group.Buckets {
 			if minutes := minutesByAntigravityWindow[bucket.Window]; minutes > 0 {
 				usedPercent := (1 - bucket.RemainingFraction) * 100
-				groupWindows = append(groupWindows, Window{Minutes: minutes, UsedPercent: usedPercent, ResetsAt: bucket.ResetTime, Group: groupName})
+				groupWindows = append(groupWindows, Window{
+					Minutes:     minutes,
+					UsedPercent: usedPercent,
+					ResetsAt:    bucket.ResetTime,
+					Group:       groupName,
+					Paused:      bucket.Disabled,
+				})
 			}
 		}
+		resumePausedWindowsWithLongest(groupWindows)
 		// The shortest first, as on every other plan: agy tells the weekly one first.
 		slices.SortFunc(groupWindows, func(a, b Window) int { return a.Minutes - b.Minutes })
 		windows = append(windows, groupWindows...)
@@ -64,4 +72,22 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 		return "", nil, fmt.Errorf("Antigravity: %s", strings.TrimSpace(answer.Response))
 	}
 	return "", windows, nil
+}
+
+// agy pauses the 5-hour window while the weekly one is spent; it starts again when that one resets.
+func resumePausedWindowsWithLongest(groupWindows []Window) {
+	var longest *Window
+	for i := range groupWindows {
+		if !groupWindows[i].ResetsAt.IsZero() && (longest == nil || groupWindows[i].Minutes > longest.Minutes) {
+			longest = &groupWindows[i]
+		}
+	}
+	if longest == nil {
+		return
+	}
+	for i := range groupWindows {
+		if groupWindows[i].Paused && groupWindows[i].ResetsAt.IsZero() {
+			groupWindows[i].ResetsAt = longest.ResetsAt
+		}
+	}
 }
