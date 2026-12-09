@@ -222,6 +222,7 @@ struct WidgetCardsSection: View {
 
     private struct DataSyncKey: Equatable {
         let updatedAt: Date
+        let usagePeriod: UsagePeriod
         let limits: [Limit]
         let balances: [Limit]
         let usage: UsageReport?
@@ -237,6 +238,7 @@ struct WidgetCardsSection: View {
     private var dataSyncKey: DataSyncKey {
         DataSyncKey(
             updatedAt: controller.updatedAt,
+            usagePeriod: store.usagePeriod,
             limits: store.limits,
             balances: store.balances,
             usage: store.usage,
@@ -442,8 +444,11 @@ struct WidgetCardsSection: View {
             isDraggingAnyCard = isNowDragging
             if !isNowDragging { syncSnapshot(animated: false) }
         }
-        .onChange(of: dataSyncKey) { _, _ in
-            if !dragging { syncSnapshot(animated: false) }
+        .onChange(of: dataSyncKey) { oldKey, newKey in
+            guard !dragging else { return }
+            let periodChanged = oldKey.usagePeriod != newKey.usagePeriod
+                || (oldKey.usage != nil && newKey.usage != nil && oldKey.usage?.period != newKey.usage?.period)
+            syncSnapshot(animated: periodChanged && isMotionAllowed)
         }
         .onChange(of: configSyncKey) { oldKey, newKey in
             if oldKey.source != newKey.source || !dragging {
@@ -542,6 +547,7 @@ private struct DesktopWidgetHeader: View {
     let onOpenLoom: (Tab?) -> Void
 
     private var controller: DesktopWidgetController { DesktopWidgetController.shared }
+    private var store: Store { Store.shared }
     @State private var refreshIconTurns = 0
 
     var body: some View {
@@ -580,16 +586,22 @@ private struct DesktopWidgetHeader: View {
                     .animation(.easeOut(duration: 0.14), value: showsActions)
 
                     if showsTotals {
+                        let costLine = Panel.Day(calls: totals.calls, tokens: totals.tokens, cost: totals.cost).costLine
                         VStack(spacing: 8) {
                             HStack(spacing: 8) {
-                                Text(L("Today"))
-                                    .font(.callout.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                PanelPeriodCycleButton(
+                                    period: store.usagePeriod,
+                                    font: .callout.weight(.medium),
+                                    trackHeaderControlID: "period-detailed"
+                                ) {
+                                    store.cycleUsagePeriod()
+                                }
                                 Spacer(minLength: 8)
-                                Text(Panel.Day(calls: totals.calls, tokens: totals.tokens, cost: totals.cost).costLine)
+                                Text(costLine)
                                     .font(.callout.weight(.semibold))
                                     .monospacedDigit()
                                     .lineLimit(1)
+                                    .rolls(costLine)
                             }
                             .padding(.horizontal, 4)
                             .help(desktopWidgetTotalsHelp(totals))
@@ -598,23 +610,30 @@ private struct DesktopWidgetHeader: View {
                     }
                 }
             } else {
+                let compactTotalsText = desktopWidgetHeaderTotalsText(totals)
                 HStack(spacing: 7) {
                     HStack(spacing: 5) {
                         BrandMark(size: 21)
                         LoomWordmark(scale: 0.96)
                     }
-                    Text(L("Today"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                    PanelPeriodCycleButton(
+                        period: store.usagePeriod,
+                        font: .system(size: 11, weight: .medium),
+                        compact: true,
+                        trackHeaderControlID: "period-standard"
+                    ) {
+                        store.cycleUsagePeriod()
+                    }
 
                     Spacer(minLength: 4)
 
                     if showsTotals {
-                        Text(desktopWidgetHeaderTotalsText(totals))
+                        Text(compactTotalsText)
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(totals.calls > 0 ? .primary : .tertiary)
                             .monospacedDigit()
                             .lineLimit(1)
+                            .rolls(compactTotalsText)
                             .help(desktopWidgetTotalsHelp(totals))
                     }
 

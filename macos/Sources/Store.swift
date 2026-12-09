@@ -2,6 +2,28 @@ import AppKit
 import Observation
 import SwiftUI
 
+enum UsagePeriod: String, CaseIterable, Sendable {
+    case today
+    case week = "7d"
+    case month = "30d"
+
+    var next: UsagePeriod {
+        switch self {
+        case .today: .week
+        case .week: .month
+        case .month: .today
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .today: L("Today")
+        case .week: L("7 days")
+        case .month: L("30 days")
+        }
+    }
+}
+
 /// What the panel shows, and the menu bar icon with its light. The providers it reads are kept in Catalog, which the
 /// main window shares.
 @MainActor @Observable final class Store {
@@ -10,7 +32,10 @@ import SwiftUI
     var limits: [Limit] = []
     var balances: [Limit] = []
     var agentsShown: [AgentShown] = []
+    var usagePeriod: UsagePeriod = .today
     var usage: UsageReport? // today's
+    @ObservationIgnored private var usageByPeriod: [UsagePeriod: UsageReport] = [:]
+    @ObservationIgnored private var periodFetchTask: Task<Void, Never>?
     var error: String?
     /// Only a refresh the user asked for: that one turns the refresh icon.
     var refreshing = false
@@ -34,15 +59,55 @@ import SwiftUI
         }
     }
 
+    func setUsage(_ report: UsageReport?, for period: UsagePeriod) {
+        if let report {
+            usageByPeriod[period] = report
+        } else {
+            usageByPeriod.removeValue(forKey: period)
+        }
+        if usagePeriod == period && usage != report {
+            usage = report
+        }
+    }
+
+    func cycleUsagePeriod(fetch: Bool = true) {
+        let next = usagePeriod.next
+        usagePeriod = next
+        if let cached = usageByPeriod[next], usage != cached {
+            usage = cached
+        }
+        guard fetch else { return }
+        periodFetchTask?.cancel()
+        periodFetchTask = Task { [weak self] in
+            guard let self else { return }
+            await self.loadUsage(for: next)
+        }
+    }
+
+    func loadUsage(for period: UsagePeriod) async {
+        do {
+            let loaded = try await API.get("/usage?period=\(period.rawValue)", as: UsageReport.self)
+            guard !Task.isCancelled else { return }
+            usageByPeriod[period] = loaded
+            if usagePeriod == period && usage != loaded {
+                usage = loaded
+                DesktopWidgetController.shared.updatedAt = .now
+            }
+        } catch {
+            if Task.isCancelled { return }
+        }
+    }
+
     /// Opening the panel reads quietly, and Loom's re-read of limits five minutes old lands in place when it ends;
     /// fresh (the refresh button) has Loom read the limits now.
     func refresh(fresh: Bool = false) async {
         if fresh { refreshing = true }
         defer { if fresh { refreshing = false } }
+        let requestedPeriod = usagePeriod
         do {
             async let limitsRequest = API.get("/limits", as: LimitsReply.self)
             async let healthRequest = API.get("/healthz", as: Health.self)
-            async let usageRequest = API.get("/usage?period=today", as: UsageReport.self)
+            async let usageRequest = API.get("/usage?period=\(requestedPeriod.rawValue)", as: UsageReport.self)
             async let agentsRequest = try? API.get("/config/agents", as: AgentShown.List.self)
             let (limitsReply, health, usageReport) = try await (limitsRequest, healthRequest, usageRequest)
             var changed = false
@@ -63,7 +128,8 @@ import SwiftUI
             if fresh || Catalog.shared.info == nil {
                 _ = try? await Catalog.shared.loadInfo()
             }
-            if usage != usageReport {
+            usageByPeriod[requestedPeriod] = usageReport
+            if usagePeriod == requestedPeriod && usage != usageReport {
                 usage = usageReport
                 changed = true
             }

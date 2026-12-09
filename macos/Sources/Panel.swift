@@ -183,7 +183,7 @@ struct Panel: View {
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { noticesHeight = $0 }
             }
             if showsCards {
-                totalsCard(L("Today"), store.usage)
+                totalsCard(store.usagePeriod, store.usage)
                 FittingCardsViewport(
                     maxHeight: hasNotices ? max(Self.minCardsHeightBesideNotices, maxHeight - noticesHeight - Self.sectionSpacing) : maxHeight,
                     horizontalInset: 16,
@@ -394,7 +394,7 @@ struct Panel: View {
         }
     }
 
-    private func totalsCard(_ label: String, _ report: UsageReport?) -> some View {
+    private func totalsCard(_ period: UsagePeriod, _ report: UsageReport?) -> some View {
         let loom = Day(calls: report?.totals.calls ?? 0, tokens: report?.totals.tokens ?? Tokens(), cost: report?.totals.cost ?? [:])
         let own = (report?.direct ?? []).reduce(into: Day()) { day, group in
             day.calls += group.calls
@@ -404,11 +404,18 @@ struct Panel: View {
         var all = Day(calls: loom.calls + own.calls, tokens: loom.tokens + own.tokens, cost: loom.cost)
         for (currency, amount) in own.cost { all.cost[currency, default: 0] += amount }
         let breakdown = L("\(all.tokens.kinds)\n\nThrough Loom: \(loom.line)\nDirect, the agents to their own services: \(own.line)")
+        let costLine = all.costLine
         return VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text(label).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                PanelPeriodCycleButton(period: period, font: .callout.weight(.medium)) {
+                    store.cycleUsagePeriod()
+                }
                 Spacer(minLength: 8)
-                Text(all.costLine).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
+                Text(costLine)
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .rolls(costLine)
             }
             .padding(.horizontal, 4)
             .help(breakdown)
@@ -458,6 +465,89 @@ struct PanelHairline: View {
     }
 }
 
+struct PanelPeriodCycleButton: View {
+    let period: UsagePeriod
+    let font: Font
+    var compact = false
+    var trackHeaderControlID: String? = nil
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var motionAllowed: Bool { Store.shared.motion && !reduceMotion }
+
+    var body: some View {
+        let hPad: CGFloat = compact ? 5 : 6
+        let vPad: CGFloat = compact ? 2 : 2.5
+        let radius: CGFloat = compact ? 5 : 5.5
+        let label = period.label
+
+        Button {
+            if motionAllowed {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                    action()
+                }
+            } else {
+                action()
+            }
+        } label: {
+            Text(label)
+                .font(font)
+                .foregroundStyle(isHovering ? .primary : .secondary)
+                .lineLimit(1)
+                .fixedSize()
+                .contentTransition(.numericText())
+                .animation(motionAllowed ? .spring(response: 0.24, dampingFraction: 0.88) : nil, value: label)
+                .padding(.horizontal, hPad)
+                .padding(.vertical, vPad)
+                .background {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(isHovering ? Ink.hover : .clear)
+                }
+                .padding(.horizontal, -hPad)
+                .padding(.vertical, -vPad)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PeriodCyclePressStyle())
+        .onHover { inside in
+            if motionAllowed {
+                withAnimation(.easeOut(duration: 0.12)) { isHovering = inside }
+            } else {
+                isHovering = inside
+            }
+        }
+        .help(L("Click to switch period"))
+        .modifier(TrackedHeaderControlModifier(id: trackHeaderControlID))
+    }
+}
+
+private struct PeriodCyclePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+private struct TrackedHeaderControlModifier: ViewModifier {
+    let id: String?
+
+    func body(content: Content) -> some View {
+        if let id {
+            content
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                    DesktopWidgetController.shared.setHeaderControlFrame(frame, for: id)
+                }
+                .onDisappear {
+                    DesktopWidgetController.shared.clearHeaderControlFrame(for: id)
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct PlanHead<Trailing: View>: View {
     let title: String
     let logo: String?
@@ -502,11 +592,12 @@ struct TodaySpend: View {
             let models = spend.models
             let summaryLine = Panel.Day(calls: spend.group.calls, tokens: spend.group.tokens, cost: spend.group.cost ?? [:]).line
 
+            let periodLabel = Store.shared.usagePeriod.label
             if models.count <= 1 {
                 // The only model's figures are the total's: one row says both, not the same numbers on two lines.
                 HStack(spacing: 6) {
                     HStack(spacing: 4) {
-                        Text(L("Today")).foregroundStyle(.secondary).fixedSize()
+                        Text(periodLabel).foregroundStyle(.secondary).fixedSize()
                         if let only = models.first {
                             Text("·").foregroundStyle(.tertiary)
                             Text(bareModel(only.name, provider: only.provider))
@@ -535,7 +626,7 @@ struct TodaySpend: View {
                                 .foregroundStyle(isHoveringToggle ? .secondary : .tertiary)
                                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                                 .frame(width: 10)
-                            Text(L("Today")).foregroundStyle(.secondary).fixedSize()
+                            Text(periodLabel).foregroundStyle(.secondary).fixedSize()
                             Text("·").foregroundStyle(.tertiary)
                             Text(L("\(models.count) models"))
                                 .foregroundStyle(.secondary)

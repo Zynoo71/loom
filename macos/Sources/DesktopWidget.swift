@@ -19,6 +19,7 @@ import SwiftUI
 
     @ObservationIgnored var scrollViewport: CGRect = .null
     @ObservationIgnored private var cardFrames: [String: CGRect] = [:]
+    @ObservationIgnored private var headerControlFrames: [String: CGRect] = [:]
     @ObservationIgnored private var window: DesktopWidgetWindow?
     @ObservationIgnored private weak var widgetCanvas: PanelCanvasView?
     @ObservationIgnored private weak var widgetShadow: PanelShadowView?
@@ -175,7 +176,24 @@ import SwiftUI
 
     func clearAllCardFrames() {
         cardFrames.removeAll()
+        headerControlFrames.removeAll()
         scrollViewport = .null
+    }
+
+    func setHeaderControlFrame(_ frame: CGRect, for id: String) {
+        if frame.width > 0 && frame.height > 0 {
+            headerControlFrames[id] = frame
+        } else {
+            headerControlFrames.removeValue(forKey: id)
+        }
+    }
+
+    func clearHeaderControlFrame(for id: String) {
+        headerControlFrames.removeValue(forKey: id)
+    }
+
+    func isHeaderControlArea(at topLeftPoint: CGPoint) -> Bool {
+        headerControlFrames.values.contains { $0.contains(topLeftPoint) }
     }
 
     func isCardArea(at topLeftPoint: CGPoint) -> Bool {
@@ -493,6 +511,13 @@ final class DesktopWidgetWindow: NSPanel {
         return origin
     }
 
+    private func topLeftHostPoint(for windowPoint: NSPoint) -> CGPoint? {
+        guard let view = hostView ?? contentView else { return nil }
+        let loc = view.convert(windowPoint, from: nil)
+        let topLeftY = view.isFlipped ? loc.y : (view.bounds.height - loc.y)
+        return CGPoint(x: loc.x, y: topLeftY)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
@@ -503,18 +528,17 @@ final class DesktopWidgetWindow: NSPanel {
                 super.sendEvent(event)
                 return
             }
-            let hitsCard: Bool
-            if let view = hostView ?? contentView {
-                let loc = view.convert(event.locationInWindow, from: nil)
-                let topLeftY = view.isFlipped ? loc.y : (view.bounds.height - loc.y)
-                hitsCard = MainActor.assumeIsolated {
-                    DesktopWidgetController.shared.isCardArea(at: CGPoint(x: loc.x, y: topLeftY))
+            let hitsNonDragRegion: Bool
+            if let point = topLeftHostPoint(for: event.locationInWindow) {
+                hitsNonDragRegion = MainActor.assumeIsolated {
+                    DesktopWidgetController.shared.isCardArea(at: point)
+                        || DesktopWidgetController.shared.isHeaderControlArea(at: point)
                 }
             } else {
-                hitsCard = false
+                hitsNonDragRegion = false
             }
             let isOnControl = contentView?.hitTest(event.locationInWindow) is NSControl
-            if !hitsCard && !isOnControl {
+            if !hitsNonDragRegion && !isOnControl {
                 isWindowDragCandidate = true
                 dragStartScreenPoint = convertPoint(toScreen: event.locationInWindow)
                 dragStartWindowOrigin = frame.origin
@@ -566,7 +590,15 @@ final class DesktopWidgetWindow: NSPanel {
                     super.sendEvent(event)
                     return
                 }
-                let isOnControl = contentView?.hitTest(event.locationInWindow) is NSControl
+                let hitsHeaderControl: Bool
+                if let point = topLeftHostPoint(for: event.locationInWindow) {
+                    hitsHeaderControl = MainActor.assumeIsolated {
+                        DesktopWidgetController.shared.isHeaderControlArea(at: point)
+                    }
+                } else {
+                    hitsHeaderControl = false
+                }
+                let isOnControl = hitsHeaderControl || contentView?.hitTest(event.locationInWindow) is NSControl
                 super.sendEvent(event)
                 if !isOnControl {
                     MainActor.assumeIsolated { openMain() }
