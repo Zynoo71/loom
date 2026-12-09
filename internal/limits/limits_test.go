@@ -139,6 +139,15 @@ func TestAntigravityWindowsAreGroupedByModelsTheShortestFirst(t *testing.T) {
 	if err != nil || plan != "" || !reflect.DeepEqual(inUTC(got), want) {
 		t.Errorf("%q %+v %v", plan, got, err)
 	}
+
+	exhaustedJSON := []byte(`{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+	{"name":"Claude and GPT models","buckets":[
+		{"id":"3p-weekly","window":"weekly","remaining_fraction":0,"reset_time":"2026-12-09T09:35:47Z"},
+		{"id":"3p-5h","window":"5h","disabled":true,"remaining_fraction":0.83}]}]}}}`)
+	_, exhaustedGot, err := parseAntigravity(exhaustedJSON)
+	if err != nil || len(exhaustedGot) != 2 || !exhaustedGot[0].Paused || !exhaustedGot[0].ResetsAt.UTC().Equal(timeAt("2026-12-09T09:35:47Z")) {
+		t.Errorf("disabled 5h bucket should inherit weekly reset time: %+v %v", exhaustedGot, err)
+	}
 }
 
 func TestAskSkipsNotificationsAndReturnsARepliedErrorAsItsMessage(t *testing.T) {

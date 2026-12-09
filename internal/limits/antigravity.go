@@ -36,6 +36,7 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 					Name    string `json:"name"`
 					Buckets []struct {
 						Window            string    `json:"window"`
+						Disabled          bool      `json:"disabled"`
 						RemainingFraction float64   `json:"remaining_fraction"`
 						ResetTime         time.Time `json:"reset_time"`
 					} `json:"buckets"`
@@ -50,10 +51,25 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 	for _, group := range answer.Command.Data.Groups {
 		groupName := strings.TrimSuffix(strings.TrimSuffix(group.Name, " Models"), " models")
 		var groupWindows []Window
+		var groupReset time.Time
 		for _, bucket := range group.Buckets {
+			if !bucket.ResetTime.IsZero() && (groupReset.IsZero() || bucket.ResetTime.After(groupReset)) {
+				groupReset = bucket.ResetTime
+			}
 			if minutes := minutesByAntigravityWindow[bucket.Window]; minutes > 0 {
 				usedPercent := (1 - bucket.RemainingFraction) * 100
-				groupWindows = append(groupWindows, Window{Minutes: minutes, UsedPercent: usedPercent, ResetsAt: bucket.ResetTime, Group: groupName})
+				groupWindows = append(groupWindows, Window{
+					Minutes:     minutes,
+					UsedPercent: usedPercent,
+					ResetsAt:    bucket.ResetTime,
+					Group:       groupName,
+					Paused:      bucket.Disabled,
+				})
+			}
+		}
+		for i := range groupWindows {
+			if groupWindows[i].ResetsAt.IsZero() && !groupReset.IsZero() {
+				groupWindows[i].ResetsAt = groupReset
 			}
 		}
 		// The shortest first, as on every other plan: agy tells the weekly one first.
