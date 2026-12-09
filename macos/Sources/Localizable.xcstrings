@@ -3660,7 +3660,6 @@
       }
     },
     "Reset position" : {
-      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

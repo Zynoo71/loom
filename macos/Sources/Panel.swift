@@ -119,6 +119,7 @@ struct Panel: View {
     @State private var refreshIconTurns = 0
     @State private var currentTotals: DesktopWidgetTotals
     @State private var isDraggingAnyCard = false
+    @State private var noticesHeight: CGFloat = 0
     @State private var dismissedFailureTimeByProviderID = UserDefaults.standard.dictionary(forKey: Panel.dismissedDefaultsKey) as? [String: Double] ?? [:]
 
     init(maxCardsHeight: CGFloat? = nil, refreshOnOpen: Bool = true) {
@@ -139,6 +140,8 @@ struct Panel: View {
     private static let statusDotSidePoints: CGFloat = 7
     private static let groundOpacity = 0.56
     private static let refreshSpinInterval: Duration = .seconds(1)
+    private static let minCardsHeightBesideNotices: CGFloat = 160
+    private static let sectionSpacing: CGFloat = 12
 
     private var isMotionAllowed: Bool { store.motion && !reduceMotion }
 
@@ -173,48 +176,16 @@ struct Panel: View {
         let maxHeight = maxCardsHeight ?? DesktopWidgetSize.detailed.panelMaxCardsHeight
         let showsCards = store.error == nil || !store.limits.isEmpty || store.usage != nil
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Self.sectionSpacing) {
             header
-            if let error = store.error {
-                PanelCard {
-                    Text(error).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            if !problems.isEmpty {
-                PanelCard {
-                    VStack(spacing: 6) {
-                        ForEach(Array(problems.enumerated()), id: \.element.0.id) { index, problem in
-                            let (provider, health) = problem
-                            if index > 0 { PanelHairline() }
-                            HStack(spacing: 10) {
-                                Logo(icon: Logos.provider(provider), title: provider.displayName, size: 20)
-                                Text(provider.displayName).font(.callout.weight(.medium)).lineLimit(1)
-                                Spacer()
-                                Text(health == .failing ? "\(health.label) · \(timeAgo(parseTime(provider.last_fail)))" : health.label)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Circle().fill(health == .failing ? Ink.bad : Ink.warn).frame(width: 7, height: 7)
-                                if health == .failing {
-                                    Button { dismiss(provider) } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .frame(width: 16, height: 16)
-                                            .contentShape(.rect)
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .foregroundStyle(.secondary)
-                                    .help(L("Dismiss until it fails again"))
-                                }
-                            }
-                            .help(health == .failing ? provider.last_error ?? "" : "")
-                        }
-                    }
-                }
+            if hasNotices {
+                notices
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { noticesHeight = $0 }
             }
             if showsCards {
                 totalsCard(L("Today"), store.usage)
                 FittingCardsViewport(
-                    maxHeight: maxHeight,
+                    maxHeight: hasNotices ? max(Self.minCardsHeightBesideNotices, maxHeight - noticesHeight - Self.sectionSpacing) : maxHeight,
                     horizontalInset: 16,
                     topInset: 0,
                     isDragging: isDraggingAnyCard
@@ -245,6 +216,49 @@ struct Panel: View {
             if refreshOnOpen { await store.refresh() }
         }
         .onChange(of: store.refreshing) { _, isRefreshing in if isRefreshing { turnRefreshIcon() } }
+    }
+
+    private var hasNotices: Bool { store.error != nil || !problems.isEmpty }
+
+    private var notices: some View {
+        VStack(alignment: .leading, spacing: Self.sectionSpacing) {
+        if let error = store.error {
+            PanelCard {
+                Text(error).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        if !problems.isEmpty {
+            PanelCard {
+                VStack(spacing: 6) {
+                    ForEach(Array(problems.enumerated()), id: \.element.0.id) { index, problem in
+                        let (provider, health) = problem
+                        if index > 0 { PanelHairline() }
+                        HStack(spacing: 10) {
+                            Logo(icon: Logos.provider(provider), title: provider.displayName, size: 20)
+                            Text(provider.displayName).font(.callout.weight(.medium)).lineLimit(1)
+                            Spacer()
+                            Text(health == .failing ? "\(health.label) · \(timeAgo(parseTime(provider.last_fail)))" : health.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Circle().fill(health == .failing ? Ink.bad : Ink.warn).frame(width: 7, height: 7)
+                            if health == .failing {
+                                Button { dismiss(provider) } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .frame(width: 16, height: 16)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .help(L("Dismiss until it fails again"))
+                            }
+                        }
+                        .help(health == .failing ? provider.last_error ?? "" : "")
+                    }
+                }
+            }
+        }
+        }
     }
 
     private var header: some View {
@@ -376,7 +390,7 @@ struct Panel: View {
 
         var costLine: String {
             guard calls > 0 || tokens.total > 0 else { return L("No calls yet") }
-            return panelTotalUSD(cost)
+            return panelTotalUSD(cost, tokens: tokens, calls: calls)
         }
     }
 
@@ -626,7 +640,7 @@ struct WindowLine: View {
         let used = hasStartedOver ? 0 : min(100, max(0, window.used))
         let pace = hasStartedOver ? nil : Pace(window)
         let status = Self.statusText(window: window)
-        let showsResetCountdown = isHoveringRow && !status.text.isEmpty
+        let showsResetCountdown = (isHoveringRow || status.urgent) && !status.text.isEmpty
 
         HStack(spacing: 8) {
             Text(windowName(window))

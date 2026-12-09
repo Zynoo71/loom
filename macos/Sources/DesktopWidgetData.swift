@@ -117,18 +117,20 @@ enum DesktopWidgetDataBuilder {
     }
 
     static func defaultActiveAgentIDs(in pool: [DesktopWidgetAgentRow]) -> [String] {
-        let poolIDs = Set(pool.map(\.id))
-        var defaults = preferredDefaultAgentIDs.filter { poolIDs.contains($0) }
-        for row in pool where row.isPlan && (!row.windows.isEmpty || row.error != nil || row.calls > 0) {
-            if !defaults.contains(row.id) {
-                defaults.append(row.id)
-            }
-        }
-        if !defaults.isEmpty {
-            return defaults
-        }
         let active = pool.filter { !$0.windows.isEmpty || $0.error != nil || $0.calls > 0 }.map(\.id)
-        return active.isEmpty ? pool.map(\.id) : active
+        if !active.isEmpty {
+            return sortedIDs(active, by: preferredDefaultAgentIDs)
+        }
+        let poolIDs = Set(pool.map(\.id))
+        let preferredInPool = preferredDefaultAgentIDs.filter { poolIDs.contains($0) }
+        return preferredInPool.isEmpty ? pool.map(\.id) : preferredInPool
+    }
+
+    static let maxDefaultVendors = 8
+
+    static func defaultActiveVendorIDs(in pool: [DesktopWidgetVendorRow]) -> [String] {
+        let active = pool.filter { $0.calls > 0 || $0.tokens.total > 0 || $0.balance != nil || $0.balanceError != nil }
+        return (active.isEmpty ? pool : active).prefix(maxDefaultVendors).map(\.id)
     }
 
     static func buildSnapshot(
@@ -196,7 +198,8 @@ enum DesktopWidgetDataBuilder {
             for row in pool { rowByID[row.id] = row }
 
             if !customVendors {
-                vendorRows = sortedItems(pool, by: vendorOrder)
+                let defaultIDs = Set(defaultActiveVendorIDs(in: pool))
+                vendorRows = sortedItems(pool.filter { defaultIDs.contains($0.id) }, by: vendorOrder)
             } else {
                 let orderedSelected = sortedIDs(
                     selectedVendors.filter { $0.hasPrefix("vendor:") },
@@ -296,6 +299,7 @@ enum DesktopWidgetDataBuilder {
             providers: providers,
             info: info
         )
+        let defaultIDs = Set(defaultActiveVendorIDs(in: pool))
         var results: [DesktopWidgetChoice] = []
         var seen: Set<String> = []
 
@@ -320,7 +324,7 @@ enum DesktopWidgetDataBuilder {
                     subtitle: subtitleParts.joined(separator: " · "),
                     logo: vendor.logo,
                     badge: nil,
-                    defaultActive: true
+                    defaultActive: defaultIDs.contains(vendor.id)
                 )
             )
         }

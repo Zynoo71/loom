@@ -522,6 +522,9 @@ struct DesktopWidgetRootView: View {
                 openLoom(.settings)
                 controller.requestCustomizationPopover()
             }
+            Button(L("Reset position")) {
+                controller.resetPosition()
+            }
             Divider()
             Button(L("Hide Desktop Widget")) {
                 config.enabled = false
@@ -684,7 +687,7 @@ private func desktopWidgetHeaderTotalsText(_ totals: DesktopWidgetTotals) -> Str
     guard totals.calls > 0 || totals.tokens.total > 0 else {
         return L("No calls")
     }
-    return panelTotalUSD(totals.cost)
+    return panelTotalUSD(totals.cost, tokens: totals.tokens, calls: totals.calls)
 }
 
 private func desktopWidgetTotalsHelp(_ totals: DesktopWidgetTotals) -> String {

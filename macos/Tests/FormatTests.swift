@@ -218,9 +218,13 @@ import Testing
     #expect(panelCents(["USD": 0.00008]) == "<$0.01")
     #expect(panelCents(["USD": 42.674]) == "$42.67")
     #expect(panelCents(["USD": 1.2, "CNY": 0.001]) == "$1.20 + <¥0.01")
-    #expect(panelTotalUSD(["USD": 10.0, "CNY": 7.25, "credits": 500]) == "$11.00")
-    #expect(panelTotalUSD(["CNY": 0.01]) == "<$0.01")
-    #expect(Panel.Day(calls: 3, tokens: Tokens(in: 100, out: 50), cost: ["USD": 242.64, "CNY": 30.89]).costLine == "$246.90")
+    let noTokens = Tokens()
+    #expect(panelTotalUSD(["USD": 10.0], tokens: noTokens, calls: 1) == "$10.00")
+    #expect(panelTotalUSD(["USD": 10.0, "CNY": 7.25, "credits": 500], tokens: noTokens, calls: 1) == "≈$11.00 + 500 credits")
+    #expect(panelTotalUSD(["CNY": 0.01], tokens: noTokens, calls: 1) == "≈<$0.01")
+    #expect(panelTotalUSD(["USD": 1.0, "KRW": 15000], tokens: noTokens, calls: 1) == "$1.00 + 15,000.00 KRW")
+    #expect(Panel.Day(calls: 3, tokens: Tokens(in: 100, out: 50), cost: ["USD": 242.64, "CNY": 30.89]).costLine == "≈$246.90")
+    #expect(Panel.Day(calls: 40, tokens: Tokens(in: 2_000_000), cost: [:]).costLine == "2M tokens · 40 calls")
     #expect(localizedWindowGroup("Claude and GPT") == "Claude and GPT")
 
     let report = try JSONDecoder().decode(UsageReport.self, from: Data("""

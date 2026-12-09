@@ -725,15 +725,8 @@ private struct TokensTabbedModule: View {
     private static let chartBodyHeight: CGFloat = 184
 
     @State private var chartTab: ChartTab = .tokens
-    @State private var cacheKey: CacheKey
+    @State private var cacheKey: CacheKey?
     @State private var gridModel: ActivityGridModel?
-
-    init(report: UsageReport) {
-        self.report = report
-        let language = L10n.shared.language
-        _cacheKey = State(initialValue: CacheKey(report: report, language: language))
-        _gridModel = State(initialValue: ActivityGridModel.build(for: report))
-    }
 
     var body: some View {
         let language = L10n.shared.language
@@ -814,7 +807,7 @@ private struct TokensTabbedModule: View {
             )
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .onChange(of: currentKey) { _, nextKey in
+        .onChange(of: currentKey, initial: true) { _, nextKey in
             guard nextKey != cacheKey else { return }
             cacheKey = nextKey
             let rebuilt = ActivityGridModel.build(for: nextKey.report)

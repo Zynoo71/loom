@@ -51,11 +51,7 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 	for _, group := range answer.Command.Data.Groups {
 		groupName := strings.TrimSuffix(strings.TrimSuffix(group.Name, " Models"), " models")
 		var groupWindows []Window
-		var groupReset time.Time
 		for _, bucket := range group.Buckets {
-			if !bucket.ResetTime.IsZero() && (groupReset.IsZero() || bucket.ResetTime.After(groupReset)) {
-				groupReset = bucket.ResetTime
-			}
 			if minutes := minutesByAntigravityWindow[bucket.Window]; minutes > 0 {
 				usedPercent := (1 - bucket.RemainingFraction) * 100
 				groupWindows = append(groupWindows, Window{
@@ -67,11 +63,7 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 				})
 			}
 		}
-		for i := range groupWindows {
-			if groupWindows[i].ResetsAt.IsZero() && !groupReset.IsZero() {
-				groupWindows[i].ResetsAt = groupReset
-			}
-		}
+		resumePausedWindowsWithLongest(groupWindows)
 		// The shortest first, as on every other plan: agy tells the weekly one first.
 		slices.SortFunc(groupWindows, func(a, b Window) int { return a.Minutes - b.Minutes })
 		windows = append(windows, groupWindows...)
@@ -80,4 +72,22 @@ func parseAntigravity(usageJSON []byte) (string, []Window, error) {
 		return "", nil, fmt.Errorf("Antigravity: %s", strings.TrimSpace(answer.Response))
 	}
 	return "", windows, nil
+}
+
+// agy pauses the 5-hour window while the weekly one is spent; it starts again when that one resets.
+func resumePausedWindowsWithLongest(groupWindows []Window) {
+	var longest *Window
+	for i := range groupWindows {
+		if !groupWindows[i].ResetsAt.IsZero() && (longest == nil || groupWindows[i].Minutes > longest.Minutes) {
+			longest = &groupWindows[i]
+		}
+	}
+	if longest == nil {
+		return
+	}
+	for i := range groupWindows {
+		if groupWindows[i].Paused && groupWindows[i].ResetsAt.IsZero() {
+			groupWindows[i].ResetsAt = longest.ResetsAt
+		}
+	}
 }

@@ -277,259 +277,273 @@ private enum DesktopWidgetCostCheck {
     #expect(reloaded.selectedAgents == ["agent:grok", "agent:antigravity"])
 }
 
-@Test @MainActor func desktopWidgetWindowGrowsCleanlyFromEmptyLaunchToPopulatedCards() throws {
-    let savedLimits = Store.shared.limits
-    let savedUsage = Store.shared.usage
-    let savedProviders = Catalog.shared.providers
-    defer {
-        Store.shared.limits = savedLimits
-        Store.shared.usage = savedUsage
-        Catalog.shared.remember(savedProviders)
+@Suite(.serialized) @MainActor struct SharedAppStateTests {}
+
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetWindowGrowsCleanlyFromEmptyLaunchToPopulatedCards() throws {
+        let savedLimits = Store.shared.limits
+        let savedUsage = Store.shared.usage
+        let savedProviders = Catalog.shared.providers
+        defer {
+            Store.shared.limits = savedLimits
+            Store.shared.usage = savedUsage
+            Catalog.shared.remember(savedProviders)
+        }
+
+        Store.shared.limits = []
+        Store.shared.usage = nil
+        Catalog.shared.remember([])
+
+        let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(x: 200, y: 200, width: 292, height: 160))
+        var latestSize = CGSize.zero
+        let host = NSHostingView(
+            rootView: DesktopWidgetRootView()
+                .fixedSize()
+                .onGeometryChange(for: CGSize.self, of: \.size) { size in
+                    latestSize = CGSize(width: ceil(size.width), height: ceil(size.height))
+                    widgetWindow.setFrame(
+                        NSRect(x: 200, y: 800 - latestSize.height, width: latestSize.width, height: latestSize.height),
+                        display: true
+                    )
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+        )
+        host.safeAreaRegions = []
+        let fit0 = host.fittingSize
+        host.sizingOptions = []
+        let glass = NSGlassEffectView()
+        glass.contentView = host
+        widgetWindow.contentView = glass
+        widgetWindow.setFrame(NSRect(x: 200, y: 800 - ceil(fit0.height), width: ceil(fit0.width), height: ceil(fit0.height)), display: true)
+        widgetWindow.orderFrontRegardless()
+        defer { widgetWindow.orderOut(nil) }
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        let emptyHeight = widgetWindow.frame.height
+        #expect(emptyHeight > 60 && emptyHeight < 200)
+
+        Store.shared.limits = [
+            Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [
+                LimitWindow(minutes: 300, monthly: false, used: 15, resets_at: nil, group: "Gemini"),
+                LimitWindow(minutes: 300, monthly: false, used: 17, resets_at: nil, group: "Claude and GPT"),
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 14, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "grok", kind: .agent, title: "Grok", logo: "grok", plan: "SuperGrok", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 1, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+        ]
+        Catalog.shared.remember([
+            Provider(knownOnlyByID: "deepseek"),
+            Provider(knownOnlyByID: "openai"),
+            Provider(knownOnlyByID: "anthropic"),
+            Provider(knownOnlyByID: "gemini"),
+        ])
+        Store.shared.usage = try JSONDecoder().decode(UsageReport.self, from: Data("""
+        {
+          "period": "today",
+          "since": "2026-12-08T00:00:00Z",
+          "bucket": "hour",
+          "totals": {"calls": 30, "errors": 0, "in": 200000, "out": 60000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 8.5}},
+          "models": [],
+          "providers": [
+            {"name": "deepseek", "calls": 10, "errors": 0, "in": 60000, "out": 20000, "cost": {"CNY": 6.4}},
+            {"name": "openai", "calls": 10, "errors": 0, "in": 60000, "out": 20000, "cost": {"USD": 4.2}},
+            {"name": "anthropic", "calls": 6, "errors": 0, "in": 50000, "out": 10000, "cost": {"USD": 3.1}},
+            {"name": "gemini", "calls": 4, "errors": 0, "in": 30000, "out": 10000, "cost": {"USD": 1.2}}
+          ],
+          "series": []
+        }
+        """.utf8))
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        host.layoutSubtreeIfNeeded()
+        #expect(widgetWindow.frame.height > 330 && abs(widgetWindow.frame.height - latestSize.height) <= 1)
+        #expect(abs(host.frame.height - glass.bounds.height) <= 1)
     }
-
-    Store.shared.limits = []
-    Store.shared.usage = nil
-    Catalog.shared.remember([])
-
-    let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(x: 200, y: 200, width: 292, height: 160))
-    var latestSize = CGSize.zero
-    let host = NSHostingView(
-        rootView: DesktopWidgetRootView()
-            .fixedSize()
-            .onGeometryChange(for: CGSize.self, of: \.size) { size in
-                latestSize = CGSize(width: ceil(size.width), height: ceil(size.height))
-                widgetWindow.setFrame(
-                    NSRect(x: 200, y: 800 - latestSize.height, width: latestSize.width, height: latestSize.height),
-                    display: true
-                )
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-    )
-    host.safeAreaRegions = []
-    let fit0 = host.fittingSize
-    host.sizingOptions = []
-    let glass = NSGlassEffectView()
-    glass.contentView = host
-    widgetWindow.contentView = glass
-    widgetWindow.setFrame(NSRect(x: 200, y: 800 - ceil(fit0.height), width: ceil(fit0.width), height: ceil(fit0.height)), display: true)
-    widgetWindow.orderFrontRegardless()
-    defer { widgetWindow.orderOut(nil) }
-
-    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-    let emptyHeight = widgetWindow.frame.height
-    #expect(emptyHeight > 60 && emptyHeight < 200)
-
-    Store.shared.limits = [
-        Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [
-            LimitWindow(minutes: 300, monthly: false, used: 15, resets_at: nil, group: "Gemini"),
-            LimitWindow(minutes: 300, monthly: false, used: 17, resets_at: nil, group: "Claude and GPT"),
-        ], balance: nil, error: nil, checked_at: nil),
-        Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [
-            LimitWindow(minutes: 10080, monthly: false, used: 14, resets_at: nil)
-        ], balance: nil, error: nil, checked_at: nil),
-        Limit(name: "grok", kind: .agent, title: "Grok", logo: "grok", plan: "SuperGrok", windows: [
-            LimitWindow(minutes: 10080, monthly: false, used: 1, resets_at: nil)
-        ], balance: nil, error: nil, checked_at: nil),
-    ]
-    Catalog.shared.remember([
-        Provider(knownOnlyByID: "deepseek"),
-        Provider(knownOnlyByID: "openai"),
-        Provider(knownOnlyByID: "anthropic"),
-        Provider(knownOnlyByID: "gemini"),
-    ])
-    Store.shared.usage = try JSONDecoder().decode(UsageReport.self, from: Data("""
-    {
-      "period": "today",
-      "since": "2026-12-08T00:00:00Z",
-      "bucket": "hour",
-      "totals": {"calls": 30, "errors": 0, "in": 200000, "out": 60000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 8.5}},
-      "models": [],
-      "providers": [
-        {"name": "deepseek", "calls": 10, "errors": 0, "in": 60000, "out": 20000, "cost": {"CNY": 6.4}},
-        {"name": "openai", "calls": 10, "errors": 0, "in": 60000, "out": 20000, "cost": {"USD": 4.2}},
-        {"name": "anthropic", "calls": 6, "errors": 0, "in": 50000, "out": 10000, "cost": {"USD": 3.1}},
-        {"name": "gemini", "calls": 4, "errors": 0, "in": 30000, "out": 10000, "cost": {"USD": 1.2}}
-      ],
-      "series": []
-    }
-    """.utf8))
-
-    RunLoop.main.run(until: Date().addingTimeInterval(0.08))
-    host.layoutSubtreeIfNeeded()
-    #expect(widgetWindow.frame.height > 330 && abs(widgetWindow.frame.height - latestSize.height) <= 1)
-    #expect(abs(host.frame.height - glass.bounds.height) <= 1)
 }
 
-@Test @MainActor func desktopWidgetCanvasResizesGlassWithoutMovingWindowFrame() throws {
-    let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
-    let shadow = PanelShadowView(frame: canvas.bounds)
-    let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 220))
-    let glass = NSGlassEffectView(frame: NSRect(x: 28, y: 20, width: 292, height: 220))
-    glass.cornerRadius = 16
-    glass.contentView = container
-    canvas.addSubview(shadow)
-    canvas.addSubview(glass)
-    canvas.glassView = glass
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetCanvasResizesGlassWithoutMovingWindowFrame() throws {
+        let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
+        let shadow = PanelShadowView(frame: canvas.bounds)
+        let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 220))
+        let glass = NSGlassEffectView(frame: NSRect(x: 28, y: 20, width: 292, height: 220))
+        glass.cornerRadius = 16
+        glass.contentView = container
+        canvas.addSubview(shadow)
+        canvas.addSubview(glass)
+        canvas.glassView = glass
 
-    let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(x: 900, y: -120, width: 424, height: 1016))
-    widgetWindow.contentView = canvas
-    widgetWindow.glassView = glass
-    widgetWindow.orderFrontRegardless()
-    defer { widgetWindow.orderOut(nil) }
+        let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(x: 900, y: -120, width: 424, height: 1016))
+        widgetWindow.contentView = canvas
+        widgetWindow.glassView = glass
+        widgetWindow.orderFrontRegardless()
+        defer { widgetWindow.orderOut(nil) }
 
-    let initialWindowFrame = widgetWindow.frame
-    #expect(initialWindowFrame.minY == -120 && initialWindowFrame.height == 1016)
+        let initialWindowFrame = widgetWindow.frame
+        #expect(initialWindowFrame.minY == -120 && initialWindowFrame.height == 1016)
 
-    for expandedHeight in stride(from: CGFloat(220), through: 410, by: 19) {
-        let pillRect = NSRect(x: 28, y: 20, width: 292, height: expandedHeight)
-        glass.frame = pillRect
-        container.frame = NSRect(origin: .zero, size: pillRect.size)
-        shadow.updatePill(rect: pillRect, cornerRadius: 16)
+        for expandedHeight in stride(from: CGFloat(220), through: 410, by: 19) {
+            let pillRect = NSRect(x: 28, y: 20, width: 292, height: expandedHeight)
+            glass.frame = pillRect
+            container.frame = NSRect(origin: .zero, size: pillRect.size)
+            shadow.updatePill(rect: pillRect, cornerRadius: 16)
+        }
+
+        #expect(widgetWindow.frame == initialWindowFrame)
+        #expect(glass.frame.height == 410)
+        #expect(canvas.hitTest(NSPoint(x: 160, y: 1016 - 200)) != nil)
+        #expect(canvas.hitTest(NSPoint(x: 160, y: 1016 - 600)) == nil)
     }
-
-    #expect(widgetWindow.frame == initialWindowFrame)
-    #expect(glass.frame.height == 410)
-    #expect(canvas.hitTest(NSPoint(x: 160, y: 1016 - 200)) != nil)
-    #expect(canvas.hitTest(NSPoint(x: 160, y: 1016 - 600)) == nil)
 }
 
-@Test @MainActor func desktopWidgetWindowDragsFromHeaderAndLeavesCardAreaForReordering() throws {
-    let controller = DesktopWidgetController.shared
-    controller.clearAllCardFrames()
-    defer { controller.clearAllCardFrames() }
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetWindowDragsFromHeaderAndLeavesCardAreaForReordering() throws {
+        let controller = DesktopWidgetController.shared
+        controller.clearAllCardFrames()
+        defer { controller.clearAllCardFrames() }
 
-    let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
-    let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 320))
-    let host = NSHostingView(rootView: Color.clear.frame(width: 292, height: 320))
-    host.frame = NSRect(x: 0, y: 0, width: 292, height: 320)
-    container.addSubview(host)
+        let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
+        let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 320))
+        let host = NSHostingView(rootView: Color.clear.frame(width: 292, height: 320))
+        host.frame = NSRect(x: 0, y: 0, width: 292, height: 320)
+        container.addSubview(host)
 
-    let glass = NSGlassEffectView(frame: NSRect(x: 28, y: 20, width: 292, height: 320))
-    glass.contentView = container
-    canvas.addSubview(glass)
-    canvas.glassView = glass
+        let glass = NSGlassEffectView(frame: NSRect(x: 28, y: 20, width: 292, height: 320))
+        glass.contentView = container
+        canvas.addSubview(glass)
+        canvas.glassView = glass
 
-    let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-    let startOrigin = NSPoint(x: round(screen.minX + 200), y: round(screen.maxY - 120 - 1016 + 20))
-    let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(origin: startOrigin, size: canvas.frame.size))
-    widgetWindow.contentView = canvas
-    widgetWindow.glassView = glass
-    widgetWindow.hostView = host
-    widgetWindow.orderFrontRegardless()
-    defer { widgetWindow.orderOut(nil) }
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let startOrigin = NSPoint(x: round(screen.minX + 200), y: round(screen.maxY - 120 - 1016 + 20))
+        let widgetWindow = DesktopWidgetWindow(contentRect: NSRect(origin: startOrigin, size: canvas.frame.size))
+        widgetWindow.contentView = canvas
+        widgetWindow.glassView = glass
+        widgetWindow.hostView = host
+        widgetWindow.orderFrontRegardless()
+        defer { widgetWindow.orderOut(nil) }
 
-    var dragFinishedCount = 0
-    widgetWindow.onWindowDragFinished = { dragFinishedCount += 1 }
-    controller.scrollViewport = CGRect(x: 0, y: 60, width: 292, height: 260)
-    controller.setCardFrame(CGRect(x: 10, y: 70, width: 272, height: 120), for: "agent:antigravity")
+        var dragFinishedCount = 0
+        widgetWindow.onWindowDragFinished = { dragFinishedCount += 1 }
+        controller.scrollViewport = CGRect(x: 0, y: 60, width: 292, height: 260)
+        controller.setCardFrame(CGRect(x: 10, y: 70, width: 272, height: 120), for: "agent:antigravity")
 
-    func mouse(_ type: NSEvent.EventType, windowPoint: NSPoint) throws -> NSEvent {
-        try #require(NSEvent.mouseEvent(
-            with: type,
-            location: windowPoint,
-            modifierFlags: [],
-            timestamp: 1,
-            windowNumber: widgetWindow.windowNumber,
-            context: nil,
-            eventNumber: 1,
-            clickCount: 1,
-            pressure: type == .leftMouseUp ? 0 : 1
-        ))
+        func mouse(_ type: NSEvent.EventType, windowPoint: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type,
+                location: windowPoint,
+                modifierFlags: [],
+                timestamp: 1,
+                windowNumber: widgetWindow.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            ))
+        }
+
+        let headerPoint = NSPoint(x: 120, y: 1016 - 40)
+        widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: headerPoint))
+        widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: headerPoint.x + 48, y: headerPoint.y - 36)))
+        widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: headerPoint))
+
+        #expect(widgetWindow.frame.origin == NSPoint(x: startOrigin.x + 48, y: startOrigin.y - 36))
+        #expect(dragFinishedCount == 1)
+
+        let originAfterHeaderDrag = widgetWindow.frame.origin
+        let cardPoint = NSPoint(x: 120, y: 1016 - 140)
+        widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: cardPoint))
+        widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: cardPoint.x + 40, y: cardPoint.y - 25)))
+        widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: cardPoint))
+
+        #expect(widgetWindow.frame.origin == originAfterHeaderDrag)
+        #expect(dragFinishedCount == 1)
+
+        let outsideGlassPoint = NSPoint(x: 120, y: 1016 - 600)
+        widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: outsideGlassPoint))
+        widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: outsideGlassPoint.x + 40, y: outsideGlassPoint.y - 25)))
+        widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: outsideGlassPoint))
+
+        #expect(widgetWindow.frame.origin == originAfterHeaderDrag)
+        #expect(dragFinishedCount == 1)
     }
-
-    let headerPoint = NSPoint(x: 120, y: 1016 - 40)
-    widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: headerPoint))
-    widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: headerPoint.x + 48, y: headerPoint.y - 36)))
-    widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: headerPoint))
-
-    #expect(widgetWindow.frame.origin == NSPoint(x: startOrigin.x + 48, y: startOrigin.y - 36))
-    #expect(dragFinishedCount == 1)
-
-    let originAfterHeaderDrag = widgetWindow.frame.origin
-    let cardPoint = NSPoint(x: 120, y: 1016 - 140)
-    widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: cardPoint))
-    widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: cardPoint.x + 40, y: cardPoint.y - 25)))
-    widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: cardPoint))
-
-    #expect(widgetWindow.frame.origin == originAfterHeaderDrag)
-    #expect(dragFinishedCount == 1)
-
-    let outsideGlassPoint = NSPoint(x: 120, y: 1016 - 600)
-    widgetWindow.sendEvent(try mouse(.leftMouseDown, windowPoint: outsideGlassPoint))
-    widgetWindow.sendEvent(try mouse(.leftMouseDragged, windowPoint: NSPoint(x: outsideGlassPoint.x + 40, y: outsideGlassPoint.y - 25)))
-    widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: outsideGlassPoint))
-
-    #expect(widgetWindow.frame.origin == originAfterHeaderDrag)
-    #expect(dragFinishedCount == 1)
 }
 
-@Test @MainActor func desktopWidgetSwitchesBetweenStandardAndDetailedSizesWithoutStaleGlassHeight() throws {
-    let config = DesktopWidgetConfig.shared
-    let controller = DesktopWidgetController.shared
-    let savedEnabled = config.enabled
-    let savedSize = config.size
-    let savedSource = config.source
-    let savedLimits = Store.shared.limits
-    let savedBalances = Store.shared.balances
-    let savedUsage = Store.shared.usage
-    let savedAgents = Store.shared.agentsShown
-    let savedProviders = Catalog.shared.providers
-    defer {
-        config.enabled = savedEnabled
-        config.size = savedSize
-        config.source = savedSource
-        Store.shared.limits = savedLimits
-        Store.shared.balances = savedBalances
-        Store.shared.usage = savedUsage
-        Store.shared.agentsShown = savedAgents
-        Catalog.shared.remember(savedProviders)
+extension SharedAppStateTests {
+    @Test @MainActor func desktopWidgetSwitchesBetweenStandardAndDetailedSizesWithoutStaleGlassHeight() throws {
+        let config = DesktopWidgetConfig.shared
+        let controller = DesktopWidgetController.shared
+        let savedEnabled = config.enabled
+        let savedSize = config.size
+        let savedSource = config.source
+        let savedLimits = Store.shared.limits
+        let savedBalances = Store.shared.balances
+        let savedUsage = Store.shared.usage
+        let savedAgents = Store.shared.agentsShown
+        let savedProviders = Catalog.shared.providers
+        let savedAnchor = UserDefaults.standard.object(forKey: "widgetAnchor")
+        controller.refreshesWhileVisible = false
+        defer {
+            config.enabled = savedEnabled
+            config.size = savedSize
+            config.source = savedSource
+            Store.shared.limits = savedLimits
+            Store.shared.balances = savedBalances
+            Store.shared.usage = savedUsage
+            Store.shared.agentsShown = savedAgents
+            Catalog.shared.remember(savedProviders)
+            controller.hideWindow()
+            controller.refreshesWhileVisible = true
+            UserDefaults.standard.set(savedAnchor, forKey: "widgetAnchor")
+        }
+
+        Store.shared.agentsShown = []
+        Store.shared.limits = [
+            Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [
+                LimitWindow(minutes: 300, monthly: false, used: 8, resets_at: nil, group: "Gemini"),
+                LimitWindow(minutes: 10080, monthly: false, used: 45, resets_at: nil, group: "Gemini"),
+                LimitWindow(minutes: 300, monthly: false, used: 0, resets_at: nil, group: "Claude & GPT"),
+                LimitWindow(minutes: 10080, monthly: false, used: 100, resets_at: nil, group: "Claude & GPT"),
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 15, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+            Limit(name: "grok", kind: .agent, title: "Grok", logo: "grok", plan: "SuperGrok", windows: [
+                LimitWindow(minutes: 10080, monthly: false, used: 2, resets_at: nil)
+            ], balance: nil, error: nil, checked_at: nil),
+        ]
+        Catalog.shared.remember([
+            Provider(knownOnlyByID: "deepseek"),
+            Provider(knownOnlyByID: "openai"),
+            Provider(knownOnlyByID: "anthropic"),
+            Provider(knownOnlyByID: "gemini"),
+        ])
+        Store.shared.usage = nil
+
+        config.source = .both
+        config.size = .standard
+        config.enabled = true
         controller.syncVisibility()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        let standardGlass = controller.currentGlassFrameInCanvas
+        #expect(abs(standardGlass.width - DesktopWidgetSize.standard.width) <= 1)
+        #expect(standardGlass.height > 200 && standardGlass.height < 520)
+
+        config.size = .detailed
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+
+        let detailedGlass = controller.currentGlassFrameInCanvas
+        #expect(abs(detailedGlass.width - DesktopWidgetSize.detailed.width) <= 1)
+        #expect(detailedGlass.height > standardGlass.height + 60)
+
+        config.size = .standard
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+
+        let restoredStandardGlass = controller.currentGlassFrameInCanvas
+        #expect(abs(restoredStandardGlass.width - DesktopWidgetSize.standard.width) <= 1)
+        #expect(abs(restoredStandardGlass.height - standardGlass.height) <= 2)
     }
-
-    Store.shared.agentsShown = []
-    Store.shared.limits = [
-        Limit(name: "antigravity", kind: .agent, title: "Antigravity", logo: "antigravity", plan: nil, windows: [
-            LimitWindow(minutes: 300, monthly: false, used: 8, resets_at: nil, group: "Gemini"),
-            LimitWindow(minutes: 10080, monthly: false, used: 45, resets_at: nil, group: "Gemini"),
-            LimitWindow(minutes: 300, monthly: false, used: 0, resets_at: nil, group: "Claude & GPT"),
-            LimitWindow(minutes: 10080, monthly: false, used: 100, resets_at: nil, group: "Claude & GPT"),
-        ], balance: nil, error: nil, checked_at: nil),
-        Limit(name: "codex", kind: .agent, title: "Codex", logo: "codex", plan: "Pro", windows: [
-            LimitWindow(minutes: 10080, monthly: false, used: 15, resets_at: nil)
-        ], balance: nil, error: nil, checked_at: nil),
-        Limit(name: "grok", kind: .agent, title: "Grok", logo: "grok", plan: "SuperGrok", windows: [
-            LimitWindow(minutes: 10080, monthly: false, used: 2, resets_at: nil)
-        ], balance: nil, error: nil, checked_at: nil),
-    ]
-    Catalog.shared.remember([
-        Provider(knownOnlyByID: "deepseek"),
-        Provider(knownOnlyByID: "openai"),
-        Provider(knownOnlyByID: "anthropic"),
-        Provider(knownOnlyByID: "gemini"),
-    ])
-    Store.shared.usage = nil
-
-    config.source = .both
-    config.size = .standard
-    config.enabled = true
-    controller.syncVisibility()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-
-    let standardGlass = controller.currentGlassFrameInCanvas
-    #expect(abs(standardGlass.width - DesktopWidgetSize.standard.width) <= 1)
-    #expect(standardGlass.height > 200 && standardGlass.height < 520)
-
-    config.size = .detailed
-    RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-
-    let detailedGlass = controller.currentGlassFrameInCanvas
-    #expect(abs(detailedGlass.width - DesktopWidgetSize.detailed.width) <= 1)
-    #expect(detailedGlass.height > standardGlass.height + 60)
-
-    config.size = .standard
-    RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-
-    let restoredStandardGlass = controller.currentGlassFrameInCanvas
-    #expect(abs(restoredStandardGlass.width - DesktopWidgetSize.standard.width) <= 1)
-    #expect(abs(restoredStandardGlass.height - standardGlass.height) <= 2)
 }

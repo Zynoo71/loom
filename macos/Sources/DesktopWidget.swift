@@ -25,6 +25,7 @@ import SwiftUI
     @ObservationIgnored private weak var glassView: DraggableGlassView?
     @ObservationIgnored private weak var widgetContainer: TopPinnedHostContainer?
     @ObservationIgnored private var refreshLoop: Task<Void, Never>?
+    @ObservationIgnored var refreshesWhileVisible = true
     @ObservationIgnored private var hoverExitTask: Task<Void, Never>?
     @ObservationIgnored private var moveObserver: NSObjectProtocol?
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
@@ -390,6 +391,7 @@ import SwiftUI
         widgetWindow.orderFrontRegardless()
 
         refreshLoop?.cancel()
+        guard refreshesWhileVisible else { return }
         refreshLoop = Task { [weak self] in
             guard let self else { return }
             await self.refresh()
@@ -401,7 +403,7 @@ import SwiftUI
         }
     }
 
-    private func hideWindow() {
+    func hideWindow() {
         refreshLoop?.cancel()
         refreshLoop = nil
         if let screenObserver {

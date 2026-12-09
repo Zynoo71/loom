@@ -149,8 +149,18 @@ func panelCents(_ cost: [String: Double]?) -> String {
     return amounts.isEmpty ? "—" : amounts.joined(separator: " + ")
 }
 
-func panelTotalUSD(_ cost: [String: Double]?) -> String {
-    twoDecimalMoney("USD", Currency.usdTotal(cost))
+func panelTotalUSD(_ cost: [String: Double]?, tokens: Tokens, calls: Int) -> String {
+    let total = Currency.usdTotal(cost)
+    let unconverted = Currency.sorted(cost).filter { !Currency.convertsToUSD($0.key) }
+    guard total.amount != 0 || !unconverted.isEmpty else {
+        return compact(tokens.total) + " tokens · " + callsText(calls)
+    }
+    var parts: [String] = []
+    if total.amount != 0 {
+        parts.append((total.isApproximate ? "≈" : "") + twoDecimalMoney("USD", total.amount))
+    }
+    parts += unconverted.map { twoDecimalMoney($0.key, $0.value) }
+    return parts.joined(separator: " + ")
 }
 
 func panelBalance(_ balance: Balance?) -> String? {
@@ -171,11 +181,19 @@ enum Currency {
         "JPY": 1.0 / 152.0,
     ]
 
-    static func usdTotal(_ cost: [String: Double]?) -> Double {
-        (cost ?? [:]).reduce(0) { sum, entry in
-            guard entry.key != credits, entry.value != 0 else { return sum }
-            return sum + entry.value * (usdRates[entry.key] ?? 1.0)
+    static func convertsToUSD(_ currency: String) -> Bool {
+        usdRates[currency] != nil
+    }
+
+    static func usdTotal(_ cost: [String: Double]?) -> (amount: Double, isApproximate: Bool) {
+        var amount = 0.0
+        var isApproximate = false
+        for (currency, value) in cost ?? [:] where value != 0 {
+            guard let rate = usdRates[currency] else { continue }
+            amount += value * rate
+            isApproximate = isApproximate || currency != "USD"
         }
+        return (amount, isApproximate)
     }
 
     /// The amounts that are not zero, in order's order, other currencies after by name.

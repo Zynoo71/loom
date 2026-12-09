@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"fmt"
 	"time"
 )
 
@@ -22,18 +21,20 @@ type Direct struct {
 	Priced               bool
 }
 
-// DirectSum is the usage of one model of one source in a quarter of an hour, its rows priced by the agent, and those
-// at each rate, apart from the others.
+// DirectSum is one model's usage from one source in one bucket, the agent-priced rows and each rate's apart.
 type DirectSum struct {
 	Source, Model        string
-	QuarterStart         time.Time // any time zone's hours and days begin on one
+	BucketStart          time.Time
 	Priced               bool
 	HourCacheWriteTokens int64
 	PriceMultiplier      float64
 	Totals
 }
 
-const directBucketMillis = 5 * 60 * 1000
+const (
+	DirectBucketForLocalHours     = 15 * time.Minute
+	DirectBucketForTodayTwentyMin = 5 * time.Minute
+)
 
 func (s *Store) DirectStamps(ctx context.Context) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT path, stamp FROM direct_files`)
@@ -87,12 +88,13 @@ func (s *Store) PutDirect(ctx context.Context, logSource, path, stamp string, en
 	return tx.Commit()
 }
 
-var sumDirectByBucketSQL = fmt.Sprintf(`SELECT source, model, ts / %[1]d, priced, rate, currency, SUM(calls), SUM(in_tokens), SUM(out_tokens),
-	SUM(cache_read), SUM(cache_write), SUM(cache_hour), SUM(reasoning), SUM(cost) FROM direct WHERE ts >= ?
-	GROUP BY source, model, ts / %[1]d, priced, rate, currency ORDER BY source, model`, directBucketMillis)
+const sumDirectByBucketSQL = `SELECT source, model, ts / ?1, priced, rate, currency, SUM(calls), SUM(in_tokens), SUM(out_tokens),
+	SUM(cache_read), SUM(cache_write), SUM(cache_hour), SUM(reasoning), SUM(cost) FROM direct WHERE ts >= ?2
+	GROUP BY source, model, ts / ?1, priced, rate, currency ORDER BY source, model`
 
-func (s *Store) DirectUsage(ctx context.Context, since time.Time) ([]DirectSum, error) {
-	rows, err := s.db.QueryContext(ctx, sumDirectByBucketSQL, since.UnixMilli())
+func (s *Store) DirectUsage(ctx context.Context, since time.Time, bucket time.Duration) ([]DirectSum, error) {
+	bucketMillis := bucket.Milliseconds()
+	rows, err := s.db.QueryContext(ctx, sumDirectByBucketSQL, bucketMillis, since.UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +110,7 @@ func (s *Store) DirectUsage(ctx context.Context, since time.Time) ([]DirectSum, 
 			&sum.CacheRead, &sum.CacheWrite, &sum.HourCacheWriteTokens, &sum.Reasoning, &cost); err != nil {
 			return nil, err
 		}
-		sum.QuarterStart = time.UnixMilli(bucketsSinceEpoch * directBucketMillis)
+		sum.BucketStart = time.UnixMilli(bucketsSinceEpoch * bucketMillis)
 		if sum.Priced {
 			sum.Cost[currency] = cost
 		}

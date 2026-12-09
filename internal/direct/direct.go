@@ -124,7 +124,11 @@ func Usage(ctx context.Context, usageStore *store.Store, book *listprice.Book, s
 
 func UsageForPeriod(ctx context.Context, usageStore *store.Store, book *listprice.Book, period store.Period, since time.Time,
 	bucketStarts []time.Time, isHidden func(agentName string) bool) ([]store.Group, error) {
-	sums, err := usageStore.DirectUsage(ctx, since)
+	bucket := store.DirectBucketForLocalHours
+	if period == store.Today {
+		bucket = store.DirectBucketForTodayTwentyMin
+	}
+	sums, err := usageStore.DirectUsage(ctx, since, bucket)
 	if err != nil {
 		return nil, err
 	}
@@ -156,10 +160,10 @@ func UsageForPeriod(ctx context.Context, usageStore *store.Store, book *listpric
 			modelGroupByAgent[agentName][sum.Model] = modelGroup
 		}
 		modelGroup.Merge(sum.Totals)
-		if bucket, ok := bucketHolding(bucketStarts, sum.QuarterStart); ok {
+		if bucket, ok := bucketHolding(bucketStarts, sum.BucketStart); ok {
 			agentGroup.Series[bucket].Merge(sum.Totals)
 		}
-		localAt := sum.QuarterStart.In(since.Location())
+		localAt := sum.BucketStart.In(since.Location())
 		if agentGroup.Hours != nil && !localAt.Before(since) {
 			agentGroup.Hours[store.MondayFirstWeekday(localAt.Weekday())][localAt.Hour()].Merge(sum.Totals)
 		}

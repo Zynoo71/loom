@@ -256,9 +256,8 @@ struct LimitCell: View {
     }
 
     private func gone(_ window: LimitWindow, until: Date) -> Double? {
-        let remainingMinutes = until.timeIntervalSinceNow / 60
-        guard window.paused != true, remainingMinutes <= Double(window.minutes) else { return nil }
-        return min(100, max(0, 100 - remainingMinutes / Double(window.minutes) * 100))
+        guard window.paused != true else { return nil }
+        return min(100, max(0, 100 - until.timeIntervalSinceNow / 60 / Double(window.minutes) * 100))
     }
 
     private func span(_ window: LimitWindow) -> String {
