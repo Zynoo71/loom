@@ -1585,6 +1585,7 @@ private struct InlineChoiceSelector<V: Hashable>: View {
     @State private var hoveredValue: V?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
 
     private var motionAllowed: Bool { Store.shared.motion && !reduceMotion }
 
@@ -1595,7 +1596,7 @@ private struct InlineChoiceSelector<V: Hashable>: View {
         HStack(spacing: 14) {
             ForEach(options, id: \.0) { option, label in
                 let isActive = option == value
-                let isHovered = hoveredValue == option
+                let isHovered = isEnabled && hoveredValue == option
                 let targetOpacity = isActive ? 1.0 : (isHovered ? hoverOpacity : inactiveOpacity)
 
                 Button {
@@ -1612,6 +1613,7 @@ private struct InlineChoiceSelector<V: Hashable>: View {
                         .animation(motionAllowed ? .easeOut(duration: 0.14) : nil, value: isHovered)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
                 .onHover { inside in
                     if inside {
                         hoveredValue = option
@@ -1622,6 +1624,9 @@ private struct InlineChoiceSelector<V: Hashable>: View {
             }
         }
         .fixedSize()
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled { hoveredValue = nil }
+        }
     }
 }
 

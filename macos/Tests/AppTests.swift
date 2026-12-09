@@ -1075,6 +1075,7 @@ extension SharedAppStateTests {
     }
 
     @Test @MainActor func panelCapsModelsCardToThreeVisibleProvidersWithInnerScroll() throws {
+        let savedError = Store.shared.error
         let savedLimits = Store.shared.limits
         let savedBalances = Store.shared.balances
         let savedUsage = Store.shared.usage
@@ -1082,6 +1083,7 @@ extension SharedAppStateTests {
         let savedAgents = Store.shared.agentsShown
         let savedProviders = Catalog.shared.providers
         defer {
+            Store.shared.error = savedError
             Store.shared.limits = savedLimits
             Store.shared.balances = savedBalances
             Store.shared.usagePeriod = savedPeriod

@@ -506,11 +506,11 @@ struct PanelPeriodCycleButton: View {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(isHovering ? Ink.hover : .clear)
                 }
+                .contentShape(.rect)
                 .padding(.horizontal, -hPad)
                 .padding(.vertical, -vPad)
-                .contentShape(.rect)
         }
-        .buttonStyle(PeriodCyclePressStyle())
+        .buttonStyle(PeriodCyclePressStyle(motionAllowed: motionAllowed))
         .onHover { inside in
             if motionAllowed {
                 withAnimation(.easeOut(duration: 0.12)) { isHovering = inside }
@@ -519,26 +519,30 @@ struct PanelPeriodCycleButton: View {
             }
         }
         .help(L("Click to switch period"))
-        .modifier(TrackedHeaderControlModifier(id: trackHeaderControlID))
+        .modifier(TrackedHeaderControlModifier(id: trackHeaderControlID, hitPadding: CGSize(width: hPad, height: vPad)))
     }
 }
 
 private struct PeriodCyclePressStyle: ButtonStyle {
+    let motionAllowed: Bool
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .scaleEffect(motionAllowed && configuration.isPressed ? 0.96 : 1)
+            .animation(motionAllowed ? .easeOut(duration: 0.1) : nil, value: configuration.isPressed)
     }
 }
 
 private struct TrackedHeaderControlModifier: ViewModifier {
     let id: String?
+    let hitPadding: CGSize
 
     func body(content: Content) -> some View {
         if let id {
             content
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
-                    DesktopWidgetController.shared.setHeaderControlFrame(frame, for: id)
+                    let expanded = frame.insetBy(dx: -hitPadding.width, dy: -hitPadding.height)
+                    DesktopWidgetController.shared.setHeaderControlFrame(expanded, for: id)
                 }
                 .onDisappear {
                     DesktopWidgetController.shared.clearHeaderControlFrame(for: id)

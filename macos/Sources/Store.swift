@@ -33,7 +33,7 @@ enum UsagePeriod: String, CaseIterable, Sendable {
     var balances: [Limit] = []
     var agentsShown: [AgentShown] = []
     var usagePeriod: UsagePeriod = .today
-    var usage: UsageReport? // today's
+    var usage: UsageReport?
     @ObservationIgnored private var usageByPeriod: [UsagePeriod: UsageReport] = [:]
     @ObservationIgnored private var periodFetchTask: Task<Void, Never>?
     var error: String?
