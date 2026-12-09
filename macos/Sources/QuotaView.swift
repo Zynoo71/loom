@@ -214,10 +214,10 @@ struct LimitCell: View {
                 let used = over ? 0 : min(100, max(0, window.used))
                 VStack(alignment: .leading, spacing: 8) {
                     ViewThatFits(in: .horizontal) {
-                        heading(used: used, resets: resets, over: over, full: true)
-                        heading(used: used, resets: resets, over: over, full: false)
+                        heading(window: window, used: used, resets: resets, over: over, full: true)
+                        heading(window: window, used: used, resets: resets, over: over, full: false)
                     }
-                    PaceBar(usedPercent: used, timeGonePercent: over ? nil : resets.map { gone(window, until: $0) }, span: span(window))
+                    PaceBar(usedPercent: used, timeGonePercent: over ? nil : resets.flatMap { gone(window, until: $0) }, span: span(window))
                 }
             } else if reading {
                 VStack(alignment: .leading, spacing: 8) {
@@ -233,11 +233,14 @@ struct LimitCell: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func heading(used: Double, resets: Date?, over: Bool, full: Bool) -> some View {
+    private func heading(window: LimitWindow, used: Double, resets: Date?, over: Bool, full: Bool) -> some View {
         let resetText: String = {
             if over { return L("Started over") }
             guard let resets else { return "" }
             let timeLeft = localizedTimeLeft(resets)
+            if window.paused == true {
+                return full ? L("Resets with weekly · \(timeLeft)") : L("Resets in \(timeLeft)")
+            }
             guard full else { return timeLeft }
             return L("Resets in \(timeLeft)")
         }()
@@ -252,8 +255,10 @@ struct LimitCell: View {
         }
     }
 
-    private func gone(_ window: LimitWindow, until: Date) -> Double {
-        min(100, max(0, 100 - until.timeIntervalSinceNow / 60 / Double(window.minutes) * 100))
+    private func gone(_ window: LimitWindow, until: Date) -> Double? {
+        let remainingMinutes = until.timeIntervalSinceNow / 60
+        guard window.paused != true, remainingMinutes <= Double(window.minutes) else { return nil }
+        return min(100, max(0, 100 - remainingMinutes / Double(window.minutes) * 100))
     }
 
     private func span(_ window: LimitWindow) -> String {
@@ -303,8 +308,7 @@ enum AgentOrder {
         }
     }
 
-    @MainActor static func merge(_ movedNames: [String], defaults: UserDefaults = .standard) {
-        let existing = defaults.stringArray(forKey: "agentOrder") ?? []
+    static func merged(_ movedNames: [String], into existing: [String]) -> [String] {
         let movedSet = Set(movedNames)
         var result: [String] = []
         var movedNamesInNewOrder = movedNames.makeIterator()
@@ -318,7 +322,19 @@ enum AgentOrder {
         while let next = movedNamesInNewOrder.next() {
             result.append(next)
         }
-        defaults.set(result, forKey: "agentOrder")
+        return result
+    }
+
+    @MainActor static func merge(_ movedNames: [String], defaults: UserDefaults = .standard) {
+        let existing = defaults.stringArray(forKey: "agentOrder") ?? []
+        defaults.set(merged(movedNames, into: existing), forKey: "agentOrder")
+        if defaults === UserDefaults.standard {
+            tracker.revision &+= 1
+        }
+    }
+
+    @MainActor static func reset(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: "agentOrder")
         if defaults === UserDefaults.standard {
             tracker.revision &+= 1
         }

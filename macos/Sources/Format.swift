@@ -93,7 +93,7 @@ struct Pace: Equatable {
     let runsOut: Date? // when it runs out at the pace so far, if that is before it starts over
 
     init?(_ window: LimitWindow, now: Date = .now) {
-        guard let resets = parseTime(window.resets_at), resets > now, window.minutes > 0 else { return nil }
+        guard window.paused != true, let resets = parseTime(window.resets_at), resets > now, window.minutes > 0 else { return nil }
         let windowSeconds = Double(window.minutes) * secondsPerMinute
         let goneSeconds = min(windowSeconds, windowSeconds - resets.timeIntervalSince(now))
         guard goneSeconds >= windowSeconds * Self.earliestShareOfWindow else { return nil }
@@ -149,6 +149,10 @@ func panelCents(_ cost: [String: Double]?) -> String {
     return amounts.isEmpty ? "—" : amounts.joined(separator: " + ")
 }
 
+func panelTotalUSD(_ cost: [String: Double]?) -> String {
+    twoDecimalMoney("USD", Currency.usdTotal(cost))
+}
+
 func panelBalance(_ balance: Balance?) -> String? {
     guard let balance else { return nil }
     return twoDecimalMoney(balance.currency, balance.amount)
@@ -158,6 +162,21 @@ enum Currency {
     static let credits = "credits" // Dreamina's, which are no money
     static let symbols = ["USD": "$", "CNY": "¥"]
     static let order = ["USD", "CNY", "EUR", credits]
+    private static let usdRates: [String: Double] = [
+        "USD": 1.0,
+        "CNY": 1.0 / 7.25,
+        "EUR": 1.08,
+        "GBP": 1.27,
+        "HKD": 1.0 / 7.78,
+        "JPY": 1.0 / 152.0,
+    ]
+
+    static func usdTotal(_ cost: [String: Double]?) -> Double {
+        (cost ?? [:]).reduce(0) { sum, entry in
+            guard entry.key != credits, entry.value != 0 else { return sum }
+            return sum + entry.value * (usdRates[entry.key] ?? 1.0)
+        }
+    }
 
     /// The amounts that are not zero, in order's order, other currencies after by name.
     static func sorted(_ cost: [String: Double]?) -> [(key: String, value: Double)] {

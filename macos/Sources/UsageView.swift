@@ -419,18 +419,13 @@ private struct UsageBento: View {
         return alignedWithLongWindowCells >= Self.narrowestFiguresColumn ? alignedWithLongWindowCells : alignedWithAllWindowCells
     }
 
-    private enum ChartTab: String, Hashable { case tokens, average }
-    @State private var chartTab: ChartTab = .tokens
-
     var body: some View {
         let _ = L10n.shared.language
         let hasThroughLoom = (report?.totals.calls ?? 0) > 0
         VStack(alignment: .leading, spacing: Self.sectionSpacing) {
             if let report {
-                let gridHours = activityHours(for: report)
-                let hasAverage = gridHours != nil
                 HStack(alignment: .top, spacing: Self.columnGutter) {
-                    tokensTabbedModule(report, gridHours: gridHours)
+                    TokensTabbedModule(report: report)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     kpiHeroModule(report.allTotals)
                         .frame(width: figuresColumnWidth)
@@ -438,9 +433,6 @@ private struct UsageBento: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { topRowWidth = $0 }
-                .onChange(of: hasAverage) { _, stillHasAverage in
-                    if !stillHasAverage && chartTab != .tokens { chartTab = .tokens }
-                }
             }
 
             if !limits.isEmpty {
@@ -469,114 +461,6 @@ private struct UsageBento: View {
 
     private func modelsByUncachedInput(_ models: [UsageReport.Group]) -> [UsageReport.Group] {
         models.filter { $0.cacheHitShare != nil }.sorted { ($0.tokens.inputNotFromCache, $0.name) > ($1.tokens.inputNotFromCache, $1.name) }
-    }
-
-    private func activityHours(for report: UsageReport) -> [[Figures]]? {
-        if let weekHours = report.hours, weekHours.count == 7 {
-            return weekHours
-        }
-        guard report.bucket == "hour" else { return nil }
-        let points = report.allSeries
-        guard !points.isEmpty else { return nil }
-        let zero = Figures(calls: 0, errors: 0, in: 0, out: 0, cache_read: 0, reasoning: 0, unpriced: 0, cache_write: nil, cost: nil)
-        var grid = Array(repeating: Array(repeating: zero, count: 24), count: 7)
-        let calendar = Calendar.current
-        for point in points {
-            guard let date = parseTime(point.time) else { continue }
-            let dayIndex = (calendar.component(.weekday, from: date) + 5) % 7 // Monday = 0 ... Sunday = 6
-            let hour = calendar.component(.hour, from: date)
-            grid[dayIndex][hour] = Figures(
-                calls: point.calls,
-                errors: 0,
-                in: point.in,
-                out: point.out,
-                cache_read: 0,
-                reasoning: 0,
-                unpriced: 0,
-                cache_write: nil,
-                cost: point.cost
-            )
-        }
-        return grid
-    }
-
-    private static let tabSpring: Animation = .spring(response: 0.32, dampingFraction: 0.84)
-    private static let swipeThresholdPoints: CGFloat = 28
-    private static let tabHeaderHeight: CGFloat = 28
-    private static let chartBodyHeight: CGFloat = 184
-
-    private func tokensTabbedModule(_ report: UsageReport, gridHours: [[Figures]]?) -> some View {
-        let hasAverage = gridHours != nil
-        let activeTab: ChartTab = hasAverage ? chartTab : .tokens
-        let averageTitle = report.period == "30d" ? L("Average tokens") : L("Tokens by hour")
-        let tabBinding = Binding<ChartTab>(
-            get: { activeTab },
-            set: { next in
-                withAnimation(Self.tabSpring) { chartTab = next }
-            }
-        )
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                if hasAverage {
-                    AnimatedClipTabs(
-                        options: [(.tokens, "Tokens"), (.average, averageTitle)],
-                        value: tabBinding
-                    )
-                } else {
-                    Text("Tokens")
-                        .font(.ui(0.962, .semibold))
-                        .foregroundStyle(Ink.fg)
-                }
-                Spacer(minLength: 8)
-                if activeTab != .tokens {
-                    HStack(spacing: 3) {
-                        Text(L("Less")).padding(.trailing, 2)
-                        ForEach(0..<5, id: \.self) { level in
-                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(ActivityGridView.cellFill(level))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                        .strokeBorder(Ink.fg.opacity(level == 0 ? 0.07 : 0.04), lineWidth: 0.5)
-                                )
-                                .frame(width: 8, height: 8)
-                        }
-                        Text(L("More")).padding(.leading, 2)
-                    }
-                    .font(.ui(0.769))
-                    .foregroundStyle(Ink.muted)
-                }
-            }
-            .frame(height: Self.tabHeaderHeight)
-
-            ZStack(alignment: .center) {
-                if activeTab == .tokens {
-                    DotGraphChart(report: report)
-                        .id("tokens")
-                        .transition(.opacity)
-                } else if let hours = gridHours {
-                    ActivityGridView(hours: hours, daysSummedIntoEachCell: report.period == "30d" ? daysSummedIntoEachWeekdayHour(ofDaysEndingAt: .now, dayCount: report.series.count) : nil)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id("average")
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.chartBodyHeight)
-            .contentShape(.rect)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: Self.swipeThresholdPoints)
-                    .onEnded { value in
-                        guard hasAverage, abs(value.translation.width) > abs(value.translation.height) else { return }
-                        if value.translation.width < -Self.swipeThresholdPoints, chartTab == .tokens {
-                            withAnimation(Self.tabSpring) { chartTab = .average }
-                        } else if value.translation.width > Self.swipeThresholdPoints, chartTab == .average {
-                            withAnimation(Self.tabSpring) { chartTab = .tokens }
-                        }
-                    }
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func kpiHeroModule(_ totals: Figures) -> some View {
@@ -610,6 +494,7 @@ private struct UsageBento: View {
                     Text(spendFigure.main)
                         .font(GeistFont.display(40))
                         .tracking(-1.3)
+                        .monospacedDigit()
                         .foregroundStyle(Ink.fg)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -663,6 +548,7 @@ private struct UsageBento: View {
             Text(value)
                 .font(GeistFont.display(21))
                 .tracking(-0.6)
+                .monospacedDigit()
                 .foregroundStyle(Ink.fg)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -824,16 +710,323 @@ private struct DotGraphChart: View {
     }
 }
 
+private struct TokensTabbedModule: View {
+    let report: UsageReport
+
+    private enum ChartTab: String, Hashable { case tokens, average }
+    private struct CacheKey: Equatable {
+        let report: UsageReport
+        let language: AppLanguage
+    }
+
+    private static let tabSpring: Animation = .spring(response: 0.22, dampingFraction: 0.9)
+    private static let swipeThresholdPoints: CGFloat = 28
+    private static let tabHeaderHeight: CGFloat = 28
+    private static let chartBodyHeight: CGFloat = 184
+
+    @State private var chartTab: ChartTab = .tokens
+    @State private var cacheKey: CacheKey
+    @State private var gridModel: ActivityGridModel?
+
+    init(report: UsageReport) {
+        self.report = report
+        let language = L10n.shared.language
+        _cacheKey = State(initialValue: CacheKey(report: report, language: language))
+        _gridModel = State(initialValue: ActivityGridModel.build(for: report))
+    }
+
+    var body: some View {
+        let language = L10n.shared.language
+        let currentKey = CacheKey(report: report, language: language)
+        let hasAverage = gridModel != nil
+        let activeTab: ChartTab = hasAverage ? chartTab : .tokens
+        let averageTitle = L("Average tokens")
+        let tabBinding = Binding<ChartTab>(
+            get: { activeTab },
+            set: { next in
+                withAnimation(Self.tabSpring) { chartTab = next }
+            }
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if hasAverage {
+                    AnimatedClipTabs(
+                        options: [(.tokens, "Tokens"), (.average, averageTitle)],
+                        value: tabBinding
+                    )
+                } else {
+                    Text("Tokens")
+                        .font(.ui(0.962, .semibold))
+                        .foregroundStyle(Ink.fg)
+                }
+                Spacer(minLength: 8)
+                if hasAverage {
+                    HStack(spacing: 3) {
+                        Text(L("Less")).padding(.trailing, 2)
+                        ForEach(0..<5, id: \.self) { level in
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(ActivityGridView.cellFill(level))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                        .strokeBorder(Ink.fg.opacity(level == 0 ? 0.07 : 0.04), lineWidth: 0.5)
+                                )
+                                .frame(width: 8, height: 8)
+                        }
+                        Text(L("More")).padding(.leading, 2)
+                    }
+                    .font(.ui(0.769))
+                    .foregroundStyle(Ink.muted)
+                    .opacity(activeTab == .average ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(activeTab != .average)
+                }
+            }
+            .frame(height: Self.tabHeaderHeight)
+
+            ZStack(alignment: .center) {
+                DotGraphChart(report: report)
+                    .opacity(activeTab == .tokens ? 1 : 0)
+                    .allowsHitTesting(activeTab == .tokens)
+                    .accessibilityHidden(activeTab != .tokens)
+
+                if let gridModel {
+                    ActivityGridView(model: gridModel)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .opacity(activeTab == .average ? 1 : 0)
+                        .allowsHitTesting(activeTab == .average)
+                        .accessibilityHidden(activeTab != .average)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.chartBodyHeight)
+            .contentShape(.rect)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: Self.swipeThresholdPoints)
+                    .onEnded { value in
+                        guard hasAverage, abs(value.translation.width) > abs(value.translation.height) else { return }
+                        if value.translation.width < -Self.swipeThresholdPoints, chartTab == .tokens {
+                            withAnimation(Self.tabSpring) { chartTab = .average }
+                        } else if value.translation.width > Self.swipeThresholdPoints, chartTab == .average {
+                            withAnimation(Self.tabSpring) { chartTab = .tokens }
+                        }
+                    }
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .onChange(of: currentKey) { _, nextKey in
+            guard nextKey != cacheKey else { return }
+            cacheKey = nextKey
+            let rebuilt = ActivityGridModel.build(for: nextKey.report)
+            gridModel = rebuilt
+            if rebuilt == nil && chartTab != .tokens {
+                chartTab = .tokens
+            }
+        }
+    }
+}
+
+struct ActivityGridModel: Equatable {
+    let cells: [[Figures]]
+    let divisors: [[Int]]?
+    let rowLabels: [String]
+    let axisLabels: [String]
+    let cellTitles: [[String]]
+    let heatLevels: [[Int]]
+
+    init(
+        cells: [[Figures]],
+        divisors: [[Int]]?,
+        rowLabels: [String],
+        axisLabels: [String],
+        cellTitles: [[String]]
+    ) {
+        self.cells = cells
+        self.divisors = divisors
+        self.rowLabels = rowLabels
+        self.axisLabels = axisLabels
+        self.cellTitles = cellTitles
+        let rows = cells.count
+        let cols = cells.first?.count ?? 0
+        var averages = Array(repeating: Array(repeating: 0, count: cols), count: rows)
+        var allValues: [Int] = []
+        allValues.reserveCapacity(rows * cols)
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let div = max(divisors?[row][col] ?? 1, 1)
+                let avg = (cells[row][col].in + cells[row][col].out) / div
+                averages[row][col] = avg
+                allValues.append(avg)
+            }
+        }
+        let steps = HeatLevel.steps(allValues)
+        self.heatLevels = averages.map { rowValues in
+            rowValues.map { HeatLevel.level($0, steps) }
+        }
+    }
+
+    var rowCount: Int { cells.count }
+    var colCount: Int { cells.first?.count ?? 0 }
+    var showsRowLabels: Bool { !rowLabels.isEmpty }
+
+    func divisor(row: Int, col: Int) -> Int {
+        max(divisors?[row][col] ?? 1, 1)
+    }
+
+    func averageTokens(row: Int, col: Int) -> Int {
+        (cells[row][col].in + cells[row][col].out) / divisor(row: row, col: col)
+    }
+
+    static func build(for report: UsageReport, now: Date = .now, calendar: Calendar = .current) -> ActivityGridModel? {
+        switch report.period {
+        case "today":
+            return buildToday(report: report, calendar: calendar)
+        case "7d":
+            return buildWeek(report: report, calendar: calendar)
+        case "30d":
+            return buildMonth(report: report, now: now, calendar: calendar)
+        default:
+            return nil
+        }
+    }
+
+    private static func zeroFigures() -> Figures {
+        Figures(calls: 0, errors: 0, in: 0, out: 0, cache_read: 0, reasoning: 0, unpriced: 0, cache_write: nil, cost: nil)
+    }
+
+    private static let fullDayAxisLabels = ["00:00", "06:00", "12:00", "18:00", "24:00"]
+
+    private static func buildToday(report: UsageReport, calendar: Calendar) -> ActivityGridModel? {
+        let cells: [[Figures]]
+        if let grid = report.allGrid, grid.count == 7, grid.first?.count == 24 {
+            cells = grid
+        } else {
+            let points = report.allSeries
+            guard !points.isEmpty else { return nil }
+            var fallback = Array(repeating: Array(repeating: zeroFigures(), count: 24), count: 7)
+            for point in points {
+                guard let date = parseTime(point.time) else { continue }
+                let hour = calendar.component(.hour, from: date)
+                let row = hour < 12 ? 1 : 5
+                fallback[row][hour] = fallback[row][hour].merging(Figures(
+                    calls: point.calls,
+                    errors: 0,
+                    in: point.in,
+                    out: point.out,
+                    cache_read: 0,
+                    reasoning: 0,
+                    unpriced: 0,
+                    cache_write: nil,
+                    cost: point.cost
+                ))
+            }
+            cells = fallback
+        }
+        let amLabel = L("AM")
+        let pmLabel = L("PM")
+        let rowLabels = ["", amLabel, "", "", "", pmLabel, ""]
+        let today = L("Today")
+        let titles = (0..<7).map { row -> [String] in
+            guard row != 3 else { return Array(repeating: "", count: 24) }
+            let isAM = row < 3
+            let subRow = isAM ? row : (row - 4)
+            let halfPrefix = "\(today) \(isAM ? amLabel : pmLabel) · "
+            return (0..<24).map { col in
+                guard (isAM && col < 12) || (!isAM && col >= 12) else { return "" }
+                let startTotalMinutes = col * 60 + subRow * 20
+                let endTotalMinutes = startTotalMinutes + 20
+                let startHour = startTotalMinutes / 60
+                let startMinute = startTotalMinutes % 60
+                let endHour = endTotalMinutes / 60
+                let endMinute = endTotalMinutes % 60
+                return halfPrefix + String(format: "%02d:%02d–%02d:%02d", startHour, startMinute, endHour, endMinute)
+            }
+        }
+        return ActivityGridModel(
+            cells: cells,
+            divisors: nil,
+            rowLabels: rowLabels,
+            axisLabels: Self.fullDayAxisLabels,
+            cellTitles: titles
+        )
+    }
+
+    private static func buildWeek(report: UsageReport, calendar: Calendar) -> ActivityGridModel? {
+        let cells: [[Figures]]
+        if let grid = report.allGrid, grid.count == 7, grid.first?.count == 24 {
+            cells = grid
+        } else if let hours = report.allHours, hours.count == 7, hours.first?.count == 24 {
+            cells = hours
+        } else {
+            return nil
+        }
+        var dateByMondayFirstWeekday: [Int: Date] = [:]
+        for point in report.series {
+            guard let date = parseTime(point.time) else { continue }
+            let weekdayIndex = (calendar.component(.weekday, from: date) + 5) % 7
+            dateByMondayFirstWeekday[weekdayIndex] = date
+        }
+        let rowLabels = (0..<7).map { $0 % 2 == 0 ? HeatLevel.weekday($0) : "" }
+        let titles = (0..<7).map { day in
+            let dayPrefix: String
+            if let date = dateByMondayFirstWeekday[day] {
+                let dateText = date.formatted(.dateTime.month(.abbreviated).day().locale(L10n.locale))
+                dayPrefix = "\(HeatLevel.weekday(day)) (\(dateText)) · "
+            } else {
+                dayPrefix = HeatLevel.weekday(day) + " · "
+            }
+            return (0..<24).map { hour in
+                dayPrefix + String(format: "%02d:00–%02d:00", hour, hour + 1)
+            }
+        }
+        return ActivityGridModel(
+            cells: cells,
+            divisors: nil,
+            rowLabels: rowLabels,
+            axisLabels: Self.fullDayAxisLabels,
+            cellTitles: titles
+        )
+    }
+
+    private static func buildMonth(report: UsageReport, now: Date, calendar: Calendar) -> ActivityGridModel? {
+        let cells: [[Figures]]
+        if let grid = report.allGrid, grid.count == 7, grid.first?.count == 24 {
+            cells = grid
+        } else if let hours = report.allHours, hours.count == 7, hours.first?.count == 24 {
+            cells = hours
+        } else {
+            return nil
+        }
+        let divisors = daysSummedIntoEachWeekdayHour(ofDaysEndingAt: now, dayCount: max(1, report.series.count), calendar: calendar)
+        let rowLabels = (0..<7).map { $0 % 2 == 0 ? HeatLevel.weekday($0) : "" }
+        let titles = (0..<7).map { day in
+            (0..<24).map { hour in
+                HeatLevel.weekday(day) + " · " + String(format: "%02d:00–%02d:00", hour, hour + 1)
+            }
+        }
+        return ActivityGridModel(
+            cells: cells,
+            divisors: divisors,
+            rowLabels: rowLabels,
+            axisLabels: Self.fullDayAxisLabels,
+            cellTitles: titles
+        )
+    }
+}
+
 private struct ActivityGridView: View {
-    let hours: [[Figures]] // Monday first (0..6), then 24 hours (0..23)
-    var daysSummedIntoEachCell: [[Int]]?
+    let model: ActivityGridModel
     @State private var hovered: Cell?
-    @State private var gridWidth: CGFloat = 0
+    @State private var availableWidth: CGFloat = 0
     @State private var tipWidth: CGFloat = 160
 
-    private struct Cell: Equatable { let day, hour: Int }
-    private static let gap: CGFloat = 2.5
-    private static let cellHeight: CGFloat = 11.2
+    private struct Cell: Equatable { let row, col: Int }
+    private static let gap: CGFloat = 3
+    private static let minCellSide: CGFloat = 9
+    private static let maxCellSide: CGFloat = 17
+    private static let defaultCellSide: CGFloat = 13
+    private static let labelColumnWidth: CGFloat = 28
+    private static let labelSpacing: CGFloat = 6
 
     private static let opacityByHeatLevel = [0.24, 0.45, 0.70, 0.95]
 
@@ -841,95 +1034,154 @@ private struct ActivityGridView: View {
         level == 0 ? Ink.blank : Ink.data.opacity(opacityByHeatLevel[min(level, opacityByHeatLevel.count) - 1])
     }
 
-    private func daysSummed(into day: Int, _ hour: Int) -> Int { max(daysSummedIntoEachCell?[day][hour] ?? 1, 1) }
-
-    private func typicalTokens(_ day: Int, _ hour: Int) -> Int {
-        (hours[day][hour].in + hours[day][hour].out) / daysSummed(into: day, hour)
+    private func resolvedCellSide(cols: Int) -> CGFloat {
+        guard availableWidth > 0, cols > 0 else { return Self.defaultCellSide }
+        let usableWidth = max(0, availableWidth - Self.labelColumnWidth - Self.labelSpacing)
+        let raw = (usableWidth - CGFloat(max(0, cols - 1)) * Self.gap) / CGFloat(cols)
+        return min(Self.maxCellSide, max(Self.minCellSide, floor(raw)))
     }
 
     var body: some View {
-        let steps = HeatLevel.steps((0..<7).flatMap { day in (0..<24).map { typicalTokens(day, $0) } })
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Color.clear.frame(width: 24, height: 1)
-                HStack(spacing: Self.gap) {
-                    ForEach(0..<24, id: \.self) { hour in
-                        Text(hour % 6 == 0 ? String(format: "%02d:00", hour) : " ")
-                            .font(.code(0.68))
-                            .foregroundStyle(Ink.muted)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            .frame(height: 12)
+        let rows = model.rowCount
+        let cols = model.colCount
+        let cellSide = resolvedCellSide(cols: cols)
+        let pitch = cellSide + Self.gap
+        let gridWidth = CGFloat(cols) * cellSide + CGFloat(max(0, cols - 1)) * Self.gap
+        let gridHeight = CGFloat(rows) * cellSide + CGFloat(max(0, rows - 1)) * Self.gap
+        let corner = max(2, min(3, cellSide * 0.22))
+        let activeHover = hovered
 
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: Self.gap) {
-                    ForEach(0..<7, id: \.self) { day in
-                        Text(day % 2 == 0 ? HeatLevel.weekday(day) : " ")
-                            .font(.ui(0.68))
-                            .foregroundStyle(Ink.muted)
-                            .frame(height: Self.cellHeight)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: Self.labelSpacing) {
+                if model.showsRowLabels {
+                    VStack(alignment: .leading, spacing: Self.gap) {
+                        ForEach(0..<rows, id: \.self) { row in
+                            Text(row < model.rowLabels.count ? model.rowLabels[row] : "")
+                                .font(.ui(0.66))
+                                .foregroundStyle(Ink.muted)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .frame(height: cellSide, alignment: .center)
+                        }
                     }
+                    .frame(width: Self.labelColumnWidth, alignment: .leading)
                 }
-                .frame(width: 24, alignment: .leading)
 
-                VStack(spacing: Self.gap) {
-                    ForEach(0..<7, id: \.self) { day in
-                        HStack(spacing: Self.gap) {
-                            ForEach(0..<24, id: \.self) { hour in
-                                let level = HeatLevel.level(typicalTokens(day, hour), steps)
-                                let isHovered = hovered == Cell(day: day, hour: hour)
-                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                    .fill(Self.cellFill(level))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                            .strokeBorder(
-                                                isHovered ? Ink.fg.opacity(0.65) : Ink.fg.opacity(level == 0 ? 0.065 : 0.04),
-                                                lineWidth: isHovered ? 1.0 : 0.5
-                                            )
-                                    )
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: Self.cellHeight)
+                Canvas { context, _ in
+                    guard rows > 0, cols > 0 else { return }
+                    var fillPaths = Array(repeating: Path(), count: 5)
+                    var emptyStroke = Path()
+                    var litStroke = Path()
+                    var hoverRect: CGRect?
+                    let cornerSize = CGSize(width: corner, height: corner)
+                    let strokeCornerSize = CGSize(width: max(0, corner - 0.25), height: max(0, corner - 0.25))
+
+                    for row in 0..<rows {
+                        let y = CGFloat(row) * pitch
+                        for col in 0..<cols {
+                            let x = CGFloat(col) * pitch
+                            let rect = CGRect(x: x, y: y, width: cellSide, height: cellSide)
+                            let level = min(max(model.heatLevels[row][col], 0), 4)
+                            fillPaths[level].addRoundedRect(in: rect, cornerSize: cornerSize, style: .continuous)
+                            if activeHover == Cell(row: row, col: col) {
+                                hoverRect = rect
+                            } else {
+                                let insetRect = rect.insetBy(dx: 0.25, dy: 0.25)
+                                if level == 0 {
+                                    emptyStroke.addRoundedRect(in: insetRect, cornerSize: strokeCornerSize, style: .continuous)
+                                } else {
+                                    litStroke.addRoundedRect(in: insetRect, cornerSize: strokeCornerSize, style: .continuous)
+                                }
                             }
                         }
                     }
+
+                    for level in 0..<5 where !fillPaths[level].isEmpty {
+                        context.fill(fillPaths[level], with: .color(Self.cellFill(level)))
+                    }
+                    if !emptyStroke.isEmpty {
+                        context.stroke(emptyStroke, with: .color(Ink.fg.opacity(0.065)), lineWidth: 0.5)
+                    }
+                    if !litStroke.isEmpty {
+                        context.stroke(litStroke, with: .color(Ink.fg.opacity(0.04)), lineWidth: 0.5)
+                    }
+                    if let hoverRect {
+                        let hoverStroke = Path(roundedRect: hoverRect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: max(0, corner - 0.5), style: .continuous)
+                        context.stroke(hoverStroke, with: .color(Ink.fg.opacity(0.65)), lineWidth: 1.0)
+                    }
                 }
-                .onGeometryChange(for: CGFloat.self, of: \.size.width) { gridWidth = $0 }
+                .frame(width: gridWidth, height: gridHeight)
                 .contentShape(.rect)
                 .onContinuousHover { phase in
-                    guard case .active(let pointer) = phase, gridWidth > 0 else { hovered = nil; return }
-                    let columnPitch = (gridWidth + Self.gap) / 24.0
-                    let rowPitch = Self.cellHeight + Self.gap
-                    let hour = min(max(Int(pointer.x / columnPitch), 0), 23)
-                    let day = min(max(Int(pointer.y / rowPitch), 0), 6)
-                    hovered = Cell(day: day, hour: hour)
+                    guard case .active(let pointer) = phase, rows > 0, cols > 0, pitch > 0 else { hovered = nil; return }
+                    let col = min(max(Int(pointer.x / pitch), 0), cols - 1)
+                    let row = min(max(Int(pointer.y / pitch), 0), rows - 1)
+                    hovered = Cell(row: row, col: col)
                 }
                 .overlay(alignment: .topLeading) {
-                    if let cell = hovered, case let figures = hours[cell.day][cell.hour], figures.calls > 0 {
+                    if let cell = activeHover,
+                       cell.row < rows,
+                       cell.col < cols,
+                       case let figures = model.cells[cell.row][cell.col],
+                       figures.calls > 0 {
+                        let divisor = model.divisor(row: cell.row, col: cell.col)
                         Tip(
-                            title: HeatLevel.weekday(cell.day) + " · " + String(format: "%02d:00–%02d:00", cell.hour, cell.hour + 1),
-                            calls: Double(figures.calls) / Double(daysSummed(into: cell.day, cell.hour)),
-                            out: figures.out / daysSummed(into: cell.day, cell.hour),
-                            in: figures.in / daysSummed(into: cell.day, cell.hour),
-                            cost: figures.cost?.mapValues { $0 / Double(daysSummed(into: cell.day, cell.hour)) }
+                            title: model.cellTitles[cell.row][cell.col],
+                            calls: Double(figures.calls) / Double(divisor),
+                            out: figures.out / divisor,
+                            in: figures.in / divisor,
+                            cost: figures.cost?.mapValues { $0 / Double(divisor) }
                         )
                         .onGeometryChange(for: CGFloat.self, of: \.size.width) { tipWidth = $0 }
-                        .offset(x: besideX(cell.hour, of: 24, width: gridWidth, spacing: Self.gap, tip: tipWidth))
+                        .offset(
+                            x: besideX(cell.col, of: max(1, cols), width: gridWidth, spacing: Self.gap, tip: tipWidth),
+                            y: min(CGFloat(cell.row) * pitch, max(0, gridHeight - 66))
+                        )
                         .allowsHitTesting(false)
                     }
                 }
             }
+
+            HStack(spacing: Self.labelSpacing) {
+                if model.showsRowLabels {
+                    Color.clear.frame(width: Self.labelColumnWidth, height: 1)
+                }
+                horizontalTimeAxis(model.axisLabels)
+                    .frame(width: gridWidth)
+            }
+            .frame(height: 14)
         }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { availableWidth = $0 }
+    }
+
+    private func horizontalTimeAxis(_ labels: [String]) -> some View {
+        let ticks = labels.count == 5 ? labels : ["00:00", "06:00", "12:00", "18:00", "24:00"]
+        return GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .leading) {
+                Text(ticks[0])
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(ticks[1])
+                    .position(x: w * 0.25, y: 7)
+                Text(ticks[2])
+                    .position(x: w * 0.50, y: 7)
+                Text(ticks[3])
+                    .position(x: w * 0.75, y: 7)
+                Text(ticks[4])
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .font(.code(0.68))
+        .foregroundStyle(Ink.muted)
+        .frame(height: 14)
     }
 }
 
 
 private struct AnimatedClipTabs<V: Hashable>: View {
     private static var coordinateSpaceName: String { "animatedClipTabsSpace" }
-    private static var pillSpring: Animation { .spring(response: 0.32, dampingFraction: 0.84) }
+    private static var pillSpring: Animation { .spring(response: 0.22, dampingFraction: 0.9) }
 
     let options: [(V, String)]
     @Binding var value: V
