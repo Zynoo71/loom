@@ -8,8 +8,17 @@ func desktopWidgetCost(_ cost: [String: Double]?) -> String {
 struct DesktopWidgetSubModel: Identifiable, Equatable {
     let id: String
     let name: String
+    let calls: Int
     let tokens: Int
     let cost: [String: Double]
+
+    init(id: String, name: String, calls: Int = 0, tokens: Int, cost: [String: Double]) {
+        self.id = id
+        self.name = name
+        self.calls = calls
+        self.tokens = tokens
+        self.cost = cost
+    }
 }
 
 struct DesktopWidgetAgentRow: Identifiable, Equatable {
@@ -24,18 +33,26 @@ struct DesktopWidgetAgentRow: Identifiable, Equatable {
     var tokens = Tokens()
     var cost: [String: Double] = [:]
     var subModels: [DesktopWidgetSubModel] = []
+    var spend: Spend? = nil
 }
 
-struct DesktopWidgetModelRow: Identifiable, Equatable {
+struct DesktopWidgetVendorRow: Identifiable, Equatable {
+    static let maxTopModels = 3
+
     let id: String
-    let modelId: String
-    let displayName: String
-    let providerName: String
+    let providerId: String
+    let title: String
     let logo: String?
-    let calls: Int
-    let tokens: Tokens
-    let cost: [String: Double]
-    let balance: Balance?
+    var calls = 0
+    var tokens = Tokens()
+    var cost: [String: Double] = [:]
+    var balance: Balance? = nil
+    var balanceError: String? = nil
+    var topModels: [DesktopWidgetSubModel] = []
+
+    var hasUsage: Bool {
+        (calls > 0 || tokens.total > 0) && !topModels.isEmpty
+    }
 }
 
 struct DesktopWidgetTotals: Equatable {
@@ -47,7 +64,7 @@ struct DesktopWidgetTotals: Equatable {
 struct DesktopWidgetSnapshot: Equatable {
     var totals: DesktopWidgetTotals
     var agents: [DesktopWidgetAgentRow]
-    var models: [DesktopWidgetModelRow]
+    var vendors: [DesktopWidgetVendorRow]
 }
 
 struct DesktopWidgetChoice: Identifiable, Equatable {
@@ -60,6 +77,12 @@ struct DesktopWidgetChoice: Identifiable, Equatable {
 }
 
 enum DesktopWidgetDataBuilder {
+    static let preferredDefaultAgentIDs = [
+        "agent:antigravity",
+        "agent:codex",
+        "agent:grok",
+    ]
+
     static func mergedOrder(primary: [String], allIDs: [String]) -> [String] {
         var seen: Set<String> = []
         var result: [String] = []
@@ -83,8 +106,8 @@ enum DesktopWidgetDataBuilder {
     private static func sorted<T>(_ items: [T], by order: [String], id: (T) -> String) -> [T] {
         guard !order.isEmpty else { return items }
         var rankByID: [String: Int] = [:]
-        for (rank, id) in order.enumerated() where rankByID[id] == nil {
-            rankByID[id] = rank
+        for (rank, itemID) in order.enumerated() where rankByID[itemID] == nil {
+            rankByID[itemID] = rank
         }
         let firstRankAfterOrdered = order.count
         func rank(_ item: EnumeratedSequence<[T]>.Element) -> Int {
@@ -93,20 +116,35 @@ enum DesktopWidgetDataBuilder {
         return items.enumerated().sorted { rank($0) < rank($1) }.map(\.element)
     }
 
+    static func defaultActiveAgentIDs(in pool: [DesktopWidgetAgentRow]) -> [String] {
+        let poolIDs = Set(pool.map(\.id))
+        var defaults = preferredDefaultAgentIDs.filter { poolIDs.contains($0) }
+        for row in pool where row.isPlan && (!row.windows.isEmpty || row.error != nil || row.calls > 0) {
+            if !defaults.contains(row.id) {
+                defaults.append(row.id)
+            }
+        }
+        if !defaults.isEmpty {
+            return defaults
+        }
+        let active = pool.filter { !$0.windows.isEmpty || $0.error != nil || $0.calls > 0 }.map(\.id)
+        return active.isEmpty ? pool.map(\.id) : active
+    }
+
     static func buildSnapshot(
         limits: [Limit],
         balances: [Limit] = [],
         usage: UsageReport?,
         providers: [Provider],
-        info: Info?,
+        info: Info? = nil,
         agentsShown: [AgentShown] = [],
         source: DesktopWidgetSource,
         selectedAgents: [String],
-        selectedModels: [String],
+        selectedVendors: [String] = [],
         agentOrder: [String] = [],
-        modelOrder: [String] = [],
+        vendorOrder: [String] = [],
         hasCustomAgents: Bool? = nil,
-        hasCustomModels: Bool? = nil,
+        hasCustomVendors: Bool? = nil,
         now: Date = .now
     ) -> DesktopWidgetSnapshot {
         let allTotals = usage?.allTotals
@@ -116,10 +154,8 @@ enum DesktopWidgetDataBuilder {
             cost: allTotals?.cost ?? [:]
         )
 
-        let hasCustomAgents = hasCustomAgents ?? !selectedAgents.isEmpty
-        let hasCustomModels = hasCustomModels ?? !selectedModels.isEmpty
-
-        let balanceByProvider = balanceByProviderID(balances)
+        let customAgents = hasCustomAgents ?? !selectedAgents.isEmpty
+        let customVendors = hasCustomVendors ?? !selectedVendors.isEmpty
 
         var agentRows: [DesktopWidgetAgentRow] = []
         if source.includesAgents {
@@ -130,220 +166,180 @@ enum DesktopWidgetDataBuilder {
                 agentsShown: agentsShown,
                 now: now
             )
-            if !hasCustomAgents {
-                let active = pool.filter { !$0.windows.isEmpty || $0.error != nil || $0.calls > 0 }
-                agentRows = sortedItems(active.isEmpty ? pool : active, by: agentOrder)
+            var rowByID: [String: DesktopWidgetAgentRow] = [:]
+            for row in pool { rowByID[row.id] = row }
+
+            if !customAgents {
+                let defaultIDs = defaultActiveAgentIDs(in: pool)
+                let effectiveOrder = mergedOrder(primary: agentOrder, allIDs: defaultIDs)
+                let orderedIDs = sortedIDs(defaultIDs, by: effectiveOrder)
+                agentRows = orderedIDs.compactMap { rowByID[$0] }
             } else {
                 let orderedSelected = sortedIDs(
                     selectedAgents.filter { $0.hasPrefix("agent:") || $0.hasPrefix("plan:") },
                     by: agentOrder
                 )
-                var rowByID: [String: DesktopWidgetAgentRow] = [:]
-                for row in pool { rowByID[row.id] = row }
                 agentRows = orderedSelected.map { id in rowByID[id] ?? agentRowNamedByID(id) }
             }
         }
 
-        var modelRows: [DesktopWidgetModelRow] = []
+        var vendorRows: [DesktopWidgetVendorRow] = []
         if source.includesModels {
-            let pool = buildAddedModelPool(
+            let pool = buildVendorPool(
+                limits: limits,
+                balances: balances,
                 usage: usage,
                 providers: providers,
-                info: info,
-                balanceByProvider: balanceByProvider
+                info: info
             )
-            if !hasCustomModels {
-                // None when none was called, not the first few configured: those would be rows of models never
-                // called, the first provider's, whatever it is.
-                let called = pool.filter { $0.calls > 0 || $0.tokens.total > 0 }
-                modelRows = sortedItems(called, by: modelOrder)
+            var rowByID: [String: DesktopWidgetVendorRow] = [:]
+            for row in pool { rowByID[row.id] = row }
+
+            if !customVendors {
+                vendorRows = sortedItems(pool, by: vendorOrder)
             } else {
-                let orderedSelected = sortedIDs(selectedModels, by: modelOrder)
-                var rowByID: [String: DesktopWidgetModelRow] = [:]
-                for row in pool { rowByID[row.id] = row }
-                modelRows = orderedSelected.map { id in
-                    let modelID = id.hasPrefix("model:") ? String(id.dropFirst("model:".count)) : id
-                    return rowByID[id] ?? modelRow(modelID, providers: providers, balances: balanceByProvider)
-                }
+                let orderedSelected = sortedIDs(
+                    selectedVendors.filter { $0.hasPrefix("vendor:") },
+                    by: vendorOrder
+                )
+                vendorRows = orderedSelected.map { id in rowByID[id] ?? vendorRowNamedByID(id, providers: providers) }
             }
         }
 
-        return DesktopWidgetSnapshot(totals: totals, agents: agentRows, models: modelRows)
+        return DesktopWidgetSnapshot(totals: totals, agents: agentRows, vendors: vendorRows)
     }
 
-    /// An agent or plan chosen that is no longer there keeps its row.
     private static func agentRowNamedByID(_ id: String) -> DesktopWidgetAgentRow {
         let isPlan = id.hasPrefix("plan:")
         let slug = String(id.dropFirst((isPlan ? "plan:" : "agent:").count))
         return DesktopWidgetAgentRow(id: id, title: slug, logo: Logos.provider(id: slug, name: slug), isPlan: isPlan)
     }
 
+    private static func vendorRowNamedByID(_ id: String, providers: [Provider]) -> DesktopWidgetVendorRow {
+        let providerID = id.hasPrefix("vendor:") ? String(id.dropFirst("vendor:".count)) : id
+        let configured = providers.first { $0.id == providerID }
+        let title = configured?.displayName ?? providerID
+        let logo = configured.flatMap(Logos.provider) ?? Logos.provider(id: providerID, name: title)
+        return DesktopWidgetVendorRow(id: "vendor:" + providerID, providerId: providerID, title: title, logo: logo)
+    }
+
     static func availableAgentChoices(
         limits: [Limit],
         agentsShown: [AgentShown],
-        usage30d: UsageReport?,
+        usage: UsageReport?,
         providers: [Provider],
         selectedIDs: [String] = [],
         order: [String] = []
     ) -> [DesktopWidgetChoice] {
+        let pool = buildAgentPool(
+            limits: limits,
+            usage: usage,
+            providers: providers,
+            agentsShown: agentsShown,
+            now: .now
+        )
+        let defaultIDs = Set(defaultActiveAgentIDs(in: pool))
         var results: [DesktopWidgetChoice] = []
         var seen: Set<String> = []
 
-        func add(_ choice: DesktopWidgetChoice) {
-            guard seen.insert(choice.id).inserted else { return }
-            results.append(choice)
+        for row in pool where seen.insert(row.id).inserted {
+            let hasSpend = row.calls > 0 || row.tokens.total > 0
+            let spendText: String? = hasSpend
+                ? (Currency.sorted(row.cost).isEmpty ? "\(compact(row.tokens.total)) tokens" : "\(desktopWidgetCost(row.cost)) · \(compact(row.tokens.total)) tokens")
+                : nil
+            let subtitleParts = [row.planNote, spendText].compactMap { $0 }
+            let fallbackKind = row.isPlan ? L("Coding plan") : L("Coding agent")
+            results.append(
+                DesktopWidgetChoice(
+                    id: row.id,
+                    title: row.title,
+                    subtitle: subtitleParts.isEmpty ? fallbackKind : subtitleParts.joined(separator: " · "),
+                    logo: row.logo,
+                    badge: row.isPlan ? L("Plan") : L("Agent"),
+                    defaultActive: defaultIDs.contains(row.id)
+                )
+            )
         }
 
-        var directSpendByID: [String: UsageReport.Group] = [:]
-        for group in usage30d?.direct ?? [] where group.calls > 0 {
-            directSpendByID["agent:" + (group.agent ?? group.name)] = group
-        }
-        var planSpendByID: [String: UsageReport.Group] = [:]
-        for group in usage30d?.providers ?? [] where group.calls > group.errors {
-            planSpendByID["plan:" + group.name] = group
-        }
-
-        for limit in ordered(limits) where limit.kind != .balance {
-            let spend = limit.isPlan ? planSpendByID[limit.id] : directSpendByID[limit.id]
-            let isActive = !limit.windows.isEmpty || limit.error != nil || spend != nil
-            let subtitleParts = [
-                limit.plan,
-                spend.map(spendSummary),
-            ].compactMap { $0 }
-            let kindLabel = limit.isPlan ? L("Coding plan") : L("Coding agent")
-            add(DesktopWidgetChoice(
-                id: limit.id,
-                title: limit.title,
-                subtitle: subtitleParts.isEmpty ? kindLabel : subtitleParts.joined(separator: " · "),
-                logo: limit.logo(providers) ?? Logos.provider(id: limit.name, name: limit.title),
-                badge: limit.isPlan ? L("Plan") : L("Agent"),
-                defaultActive: isActive
-            ))
-        }
-
-        for agent in agentsShown where !agent.hidden {
-            let id = "agent:" + agent.name
-            let spend = directSpendByID[id]
-            add(DesktopWidgetChoice(
-                id: id,
-                title: agent.title,
-                subtitle: spend.map(spendSummary) ?? L("Coding agent"),
-                logo: agent.logo,
-                badge: L("Agent"),
-                defaultActive: spend != nil
-            ))
-        }
-
-        for group in usage30d?.direct ?? [] where group.calls > 0 {
-            let slug = group.agent ?? group.name
-            add(DesktopWidgetChoice(
-                id: "agent:" + slug,
-                title: group.name,
-                subtitle: spendSummary(group),
-                logo: group.logo ?? Logos.provider(id: slug, name: group.name),
-                badge: L("Agent"),
-                defaultActive: true
-            ))
-        }
-
-        for id in selectedIDs where id.hasPrefix("agent:") || id.hasPrefix("plan:") {
+        for id in selectedIDs where (id.hasPrefix("agent:") || id.hasPrefix("plan:")) && seen.insert(id).inserted {
             let isPlan = id.hasPrefix("plan:")
             let slug = String(id.dropFirst((isPlan ? "plan:" : "agent:").count))
-            add(DesktopWidgetChoice(
-                id: id,
-                title: slug,
-                subtitle: L("Saved selection"),
-                logo: Logos.provider(id: slug, name: slug),
-                badge: isPlan ? L("Plan") : L("Agent"),
-                defaultActive: false
-            ))
+            results.append(
+                DesktopWidgetChoice(
+                    id: id,
+                    title: slug,
+                    subtitle: L("Saved selection"),
+                    logo: Logos.provider(id: slug, name: slug),
+                    badge: isPlan ? L("Plan") : L("Agent"),
+                    defaultActive: false
+                )
+            )
         }
 
-        if !results.isEmpty && !results.contains(where: \.defaultActive) {
-            results = results.map { choice in
-                var activeChoice = choice
-                activeChoice.defaultActive = true
-                return activeChoice
-            }
-        }
-
-        return sortedItems(results, by: order)
+        let effectiveOrder = mergedOrder(primary: order, allIDs: preferredDefaultAgentIDs + results.map(\.id))
+        return sortedItems(results, by: effectiveOrder)
     }
 
-    static func availableModelChoices(
+    static func availableVendorChoices(
+        limits: [Limit] = [],
         balances: [Limit] = [],
-        usage30d: UsageReport?,
+        usage: UsageReport?,
         providers: [Provider],
-        info: Info?,
+        info: Info? = nil,
         selectedIDs: [String] = [],
         order: [String] = []
     ) -> [DesktopWidgetChoice] {
+        let pool = buildVendorPool(
+            limits: limits,
+            balances: balances,
+            usage: usage,
+            providers: providers,
+            info: info
+        )
         var results: [DesktopWidgetChoice] = []
         var seen: Set<String> = []
 
-        func add(_ choice: DesktopWidgetChoice) {
-            guard seen.insert(choice.id).inserted else { return }
-            results.append(choice)
-        }
-
-        let pool = buildAddedModelPool(
-            usage: usage30d,
-            providers: providers,
-            info: info,
-            balanceByProvider: balanceByProviderID(balances)
-        )
-        for model in pool {
-            let wasCalled = model.calls > 0 || model.tokens.total > 0
-            var subtitleParts: [String] = [model.providerName]
-            if wasCalled {
-                if !Currency.sorted(model.cost).isEmpty {
-                    subtitleParts.append(desktopWidgetCost(model.cost))
+        for vendor in pool where seen.insert(vendor.id).inserted {
+            var subtitleParts: [String] = []
+            if vendor.calls > 0 || vendor.tokens.total > 0 {
+                if !Currency.sorted(vendor.cost).isEmpty {
+                    subtitleParts.append(desktopWidgetCost(vendor.cost))
                 }
-                if let balance = panelBalance(model.balance) {
-                    subtitleParts.append(L("Bal \(balance)"))
-                }
-                subtitleParts.append("\(compact(model.tokens.total)) tokens")
-            } else if let balance = panelBalance(model.balance) {
-                subtitleParts.append(L("Bal \(balance)"))
-            } else {
-                subtitleParts.append(L("Added model"))
+                subtitleParts.append("\(compact(vendor.tokens.total)) tokens")
             }
-            add(DesktopWidgetChoice(
-                id: model.id,
-                title: model.displayName,
-                subtitle: subtitleParts.joined(separator: " · "),
-                logo: model.logo,
-                badge: model.providerName,
-                defaultActive: wasCalled
-            ))
+            if let balanceText = panelBalance(vendor.balance) {
+                subtitleParts.append(L("Bal \(balanceText)"))
+            }
+            if subtitleParts.isEmpty {
+                subtitleParts.append(L("No calls yet"))
+            }
+            results.append(
+                DesktopWidgetChoice(
+                    id: vendor.id,
+                    title: vendor.title,
+                    subtitle: subtitleParts.joined(separator: " · "),
+                    logo: vendor.logo,
+                    badge: nil,
+                    defaultActive: true
+                )
+            )
         }
 
-        for id in selectedIDs where id.hasPrefix("model:") {
-            let modelID = String(id.dropFirst("model:".count))
-            add(DesktopWidgetChoice(
-                id: id,
-                title: modelID,
-                subtitle: L("Saved selection"),
-                logo: Logos.match(Logos.modelRules, modelID),
-                badge: nil,
-                defaultActive: false
-            ))
+        for id in selectedIDs where id.hasPrefix("vendor:") && seen.insert(id).inserted {
+            let fallback = vendorRowNamedByID(id, providers: providers)
+            results.append(
+                DesktopWidgetChoice(
+                    id: fallback.id,
+                    title: fallback.title,
+                    subtitle: L("Saved selection"),
+                    logo: fallback.logo,
+                    badge: nil,
+                    defaultActive: false
+                )
+            )
         }
 
         return sortedItems(results, by: order)
-    }
-
-    private static func spendSummary(_ group: UsageReport.Group) -> String {
-        let tokens = "\(compact(group.tokens.total)) tokens"
-        return Currency.sorted(group.cost).isEmpty ? tokens : "\(desktopWidgetCost(group.cost)) · \(tokens)"
-    }
-
-    private static func balanceByProviderID(_ balanceLimits: [Limit]) -> [String: Balance] {
-        var balanceByID: [String: Balance] = [:]
-        for limit in balanceLimits {
-            if let balance = limit.balance { balanceByID[limit.name] = balance }
-        }
-        return balanceByID
     }
 
     private static func buildAgentPool(
@@ -362,11 +358,13 @@ enum DesktopWidgetDataBuilder {
             guard spend.logo == nil, spend.id.hasPrefix("agent:") else { return spend.logo }
             return Logos.provider(id: String(spend.id.dropFirst("agent:".count)), name: spend.name)
         }
+
         func subModels(_ spend: Spend) -> [DesktopWidgetSubModel] {
             spend.models.filter { $0.calls > 0 }.map { model in
                 DesktopWidgetSubModel(
                     id: model.name,
                     name: bareModel(model.name, provider: model.provider),
+                    calls: model.calls,
                     tokens: model.tokens.total,
                     cost: model.cost ?? [:]
                 )
@@ -390,7 +388,8 @@ enum DesktopWidgetDataBuilder {
                 calls: spend?.group.calls ?? 0,
                 tokens: spend?.group.tokens ?? Tokens(),
                 cost: spend?.group.cost ?? [:],
-                subModels: spend.map(subModels) ?? []
+                subModels: spend.map(subModels) ?? [],
+                spend: spend
             ))
         }
 
@@ -403,7 +402,8 @@ enum DesktopWidgetDataBuilder {
                 calls: spend.group.calls,
                 tokens: spend.group.tokens,
                 cost: spend.group.cost ?? [:],
-                subModels: subModels(spend)
+                subModels: subModels(spend),
+                spend: spend
             ))
         }
 
@@ -414,75 +414,125 @@ enum DesktopWidgetDataBuilder {
         return rows
     }
 
-    private struct UsageThroughLoom {
-        var providerId: String?
-        var calls = 0
-        var tokens = Tokens()
-        var cost: [String: Double] = [:]
-    }
-
     private static func providerIDNamed(in modelId: String) -> String? {
         let idParts = modelId.split(separator: "/", maxSplits: 1).map(String.init)
         return idParts.count > 1 ? idParts[0] : nil
     }
 
-    private static func modelRow(
-        _ modelId: String,
-        provider givenProviderID: String? = nil,
-        providers: [Provider],
-        balances: [String: Balance],
-        used: UsageThroughLoom? = nil
-    ) -> DesktopWidgetModelRow {
-        let providerID = givenProviderID ?? providerIDNamed(in: modelId)
-        let provider = providerID.flatMap { id in providers.first { $0.id == id } }
-        let providerName = provider?.displayName ?? (providerID.flatMap { $0.isEmpty ? nil : $0 }) ?? "Loom"
-        return DesktopWidgetModelRow(
-            id: "model:" + modelId,
-            modelId: modelId,
-            displayName: bareModel(modelId, provider: providerID),
-            providerName: providerName,
-            logo: Logos.match(Logos.modelRules, modelId)
-                ?? provider.flatMap(Logos.provider)
-                ?? Logos.provider(id: providerID ?? "", name: providerName),
-            calls: used?.calls ?? 0,
-            tokens: used?.tokens ?? Tokens(),
-            cost: used?.cost ?? [:],
-            balance: providerID.flatMap { balances[$0] }
-        )
-    }
-
-    /// Only the models added in Loom: usage.direct, the coding agents' own logs, is never among them.
-    private static func buildAddedModelPool(
+    private static func buildVendorPool(
+        limits: [Limit],
+        balances: [Limit],
         usage: UsageReport?,
         providers: [Provider],
-        info: Info?,
-        balanceByProvider: [String: Balance] = [:]
-    ) -> [DesktopWidgetModelRow] {
-        var usageByModel: [String: UsageThroughLoom] = [:]
+        info: Info?
+    ) -> [DesktopWidgetVendorRow] {
+        if let info, info.models.isEmpty, providers.isEmpty, balances.isEmpty {
+            return []
+        }
+
+        let planNames = Set(limits.filter(\.isPlan).map(\.name))
+        let balanceLimitByName = Dictionary(balances.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+
+        var modelsByVendor: [String: [String: DesktopWidgetSubModel]] = [:]
         for model in usage?.models ?? [] where model.calls > model.errors {
-            var modelUsage = usageByModel[model.name] ?? UsageThroughLoom(providerId: model.provider)
-            modelUsage.calls += model.calls
-            modelUsage.tokens = modelUsage.tokens + model.tokens
-            for (currency, amount) in model.cost ?? [:] { modelUsage.cost[currency, default: 0] += amount }
-            usageByModel[model.name] = modelUsage
-        }
-        func dearer(_ a: DesktopWidgetModelRow, _ b: DesktopWidgetModelRow) -> Bool {
-            Spend.rank(cost: a.cost, tokens: a.tokens.total, name: a.modelId)
-                < Spend.rank(cost: b.cost, tokens: b.tokens.total, name: b.modelId)
-        }
-
-        if let info {
-            let rows = info.models.map { configuredModel in
-                modelRow(configuredModel.id, providers: providers, balances: balanceByProvider, used: usageByModel[configuredModel.id])
+            let providerID = (model.provider?.isEmpty == false ? model.provider : nil)
+                ?? providerIDNamed(in: model.name)
+                ?? ""
+            guard !providerID.isEmpty, !planNames.contains(providerID) else { continue }
+            var vendorModels = modelsByVendor[providerID] ?? [:]
+            let displayName = bareModel(model.name, provider: providerID)
+            if var existing = vendorModels[model.name] {
+                var mergedCost = existing.cost
+                for (currency, amount) in model.cost ?? [:] { mergedCost[currency, default: 0] += amount }
+                existing = DesktopWidgetSubModel(
+                    id: existing.id,
+                    name: existing.name,
+                    calls: existing.calls + model.calls,
+                    tokens: existing.tokens + model.tokens.total,
+                    cost: mergedCost
+                )
+                vendorModels[model.name] = existing
+            } else {
+                vendorModels[model.name] = DesktopWidgetSubModel(
+                    id: model.name,
+                    name: displayName,
+                    calls: model.calls,
+                    tokens: model.tokens.total,
+                    cost: model.cost ?? [:]
+                )
             }
-            let calledRows = rows.filter { $0.calls > 0 || $0.tokens.total > 0 }.sorted(by: dearer)
-            let uncalledRows = rows.filter { $0.calls == 0 && $0.tokens.total == 0 }
-            return calledRows + uncalledRows
+            modelsByVendor[providerID] = vendorModels
         }
 
-        // Without the configured models (a test passing a UsageReport alone), the models called are the pool.
-        return usageByModel.map { modelID, used in
-            modelRow(modelID, provider: used.providerId, providers: providers, balances: balanceByProvider, used: used)
-        }.sorted(by: dearer)
+        var providerGroupByID: [String: UsageReport.Group] = [:]
+        for group in usage?.providers ?? [] where group.calls > group.errors && !group.name.isEmpty && !planNames.contains(group.name) {
+            providerGroupByID[group.name] = group
+        }
+
+        var orderedVendorIDs: [String] = []
+        var seenVendorIDs: Set<String> = []
+        func includeVendor(_ id: String) {
+            guard !id.isEmpty, !planNames.contains(id), seenVendorIDs.insert(id).inserted else { return }
+            orderedVendorIDs.append(id)
+        }
+
+        for provider in providers {
+            includeVendor(provider.id)
+        }
+        for balance in balances where balance.balance != nil || balance.error != nil {
+            includeVendor(balance.name)
+        }
+        for group in usage?.providers ?? [] where group.calls > group.errors {
+            includeVendor(group.name)
+        }
+        for vendorID in modelsByVendor.keys.sorted() {
+            includeVendor(vendorID)
+        }
+
+        return orderedVendorIDs.map { providerID in
+            let configured = providers.first { $0.id == providerID }
+            let balanceLimit = balanceLimitByName[providerID]
+            let title = configured?.displayName ?? balanceLimit?.title ?? providerID
+            let logo = configured.flatMap(Logos.provider)
+                ?? balanceLimit?.logo(providers)
+                ?? Logos.provider(id: providerID, name: title)
+
+            let sortedModels = Array((modelsByVendor[providerID] ?? [:]).values).sorted { left, right in
+                if left.tokens != right.tokens {
+                    return left.tokens > right.tokens
+                }
+                if left.calls != right.calls {
+                    return left.calls > right.calls
+                }
+                return Spend.rank(cost: left.cost, tokens: left.tokens, name: left.id)
+                    < Spend.rank(cost: right.cost, tokens: right.tokens, name: right.id)
+            }
+            let topModels = Array(sortedModels.prefix(DesktopWidgetVendorRow.maxTopModels))
+
+            var calls = providerGroupByID[providerID]?.calls ?? 0
+            var tokens = providerGroupByID[providerID]?.tokens ?? Tokens()
+            var cost = providerGroupByID[providerID]?.cost ?? [:]
+            if calls == 0 && !sortedModels.isEmpty {
+                calls = sortedModels.reduce(0) { $0 + $1.calls }
+                let totalTokens = sortedModels.reduce(0) { $0 + $1.tokens }
+                tokens = Tokens(in: totalTokens, out: 0, cacheRead: 0, cacheWrite: 0)
+                for model in sortedModels {
+                    for (currency, amount) in model.cost { cost[currency, default: 0] += amount }
+                }
+            }
+
+            return DesktopWidgetVendorRow(
+                id: "vendor:" + providerID,
+                providerId: providerID,
+                title: title,
+                logo: logo,
+                calls: calls,
+                tokens: tokens,
+                cost: cost,
+                balance: balanceLimit?.balance,
+                balanceError: balanceLimit?.error,
+                topModels: topModels
+            )
+        }
     }
 }

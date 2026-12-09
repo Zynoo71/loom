@@ -1,30 +1,146 @@
 import AppKit
 import SwiftUI
 
+struct VerticalSlotLayout: Layout {
+    var progress: CGFloat
+    var verticalSlide: CGFloat = 0
+
+    static func revealedSize(of fullSize: CGSize, progress: CGFloat) -> CGSize {
+        let clamped = min(1, max(0, progress))
+        return CGSize(width: fullSize.width, height: fullSize.height * clamped)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let fullSize = subview.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return Self.revealedSize(of: fullSize, progress: progress)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let fullSize = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        subview.place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY + verticalSlide),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: fullSize.height)
+        )
+    }
+}
+
+private struct ConditionalClipShape: Shape {
+    let isActive: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path(isActive ? rect : rect.insetBy(dx: -120, dy: -1200))
+    }
+}
+
+struct CardSlotEffect: ViewModifier, @MainActor Animatable {
+    var progress: CGFloat
+    var lateralOffset: CGFloat = 0
+    var verticalOffset: CGFloat = 0
+    var scale: CGFloat = 1
+    var clipsWhenOpen = false
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>>> {
+        get { AnimatablePair(progress, AnimatablePair(lateralOffset, AnimatablePair(verticalOffset, scale))) }
+        set {
+            progress = newValue.first
+            lateralOffset = newValue.second.first
+            verticalOffset = newValue.second.second.first
+            scale = newValue.second.second.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let clamped = min(1, max(0, progress))
+        let opacity = max(0, min(1, (clamped - 0.06) / 0.94))
+        VerticalSlotLayout(progress: clamped, verticalSlide: verticalOffset) {
+            content
+                .scaleEffect(scale, anchor: .center)
+                .offset(x: lateralOffset)
+                .opacity(Double(opacity))
+        }
+        .clipShape(ConditionalClipShape(isActive: clipsWhenOpen || clamped < 0.999))
+        .allowsHitTesting(clamped > 0.5)
+        .accessibilityHidden(clamped < 0.5)
+    }
+}
+
+struct CardSlotTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let lateralOffset: CGFloat = switch phase {
+        case .willAppear: -14
+        case .identity: 0
+        case .didDisappear: 18
+        }
+        let verticalOffset: CGFloat = switch phase {
+        case .willAppear: -8
+        case .identity: 0
+        case .didDisappear: -6
+        }
+        return content.modifier(
+            CardSlotEffect(
+                progress: phase.isIdentity ? 1 : 0,
+                lateralOffset: lateralOffset,
+                verticalOffset: verticalOffset,
+                scale: phase.isIdentity ? 1 : 0.93,
+                clipsWhenOpen: false
+            )
+        )
+    }
+}
+
+extension View {
+    @MainActor func panelCardSlot(isExiting: Bool = false) -> some View {
+        modifier(
+            CardSlotEffect(
+                progress: isExiting ? 0 : 1,
+                lateralOffset: isExiting ? 18 : 0,
+                verticalOffset: isExiting ? -6 : 0,
+                scale: isExiting ? 0.93 : 1,
+                clipsWhenOpen: false
+            )
+        )
+        .transition(CardSlotTransition())
+    }
+}
+
 struct Panel: View {
+    var maxCardsHeight: CGFloat? = nil
+    var refreshOnOpen = true
+
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var catalog: Catalog { Catalog.shared }
     @Environment(\.openWindow) private var openWindow
-    @State private var contentHeight: CGFloat = 0
+    @State private var cardsState: WidgetCardsState
     @State private var refreshIconTurns = 0
-    @State private var cardIDsWithModelsExpanded: Set<String> = []
+    @State private var currentTotals: DesktopWidgetTotals
+    @State private var isDraggingAnyCard = false
     @State private var dismissedFailureTimeByProviderID = UserDefaults.standard.dictionary(forKey: Panel.dismissedDefaultsKey) as? [String: Double] ?? [:]
 
+    init(maxCardsHeight: CGFloat? = nil, refreshOnOpen: Bool = true) {
+        self.maxCardsHeight = maxCardsHeight
+        self.refreshOnOpen = refreshOnOpen
+        let initial = WidgetCardsState.makeInitial()
+        _cardsState = State(initialValue: initial.state)
+        _currentTotals = State(initialValue: initial.totals)
+    }
+
+    static let disclosureSpring = Animation.spring(duration: 0.26, bounce: 0)
+    static let cardSlotSpring = Animation.spring(duration: 0.32, bounce: 0)
+
     private static let dismissedDefaultsKey = "dismissed"
-    private static let screenShareForScrollArea = 0.74
-    private static let headerChromeHeight: CGFloat = 110
-    private static let fallbackScreenHeightPoints: CGFloat = 800
     private static let maxProviderItems = 8
     private static let panelWidthPoints: CGFloat = 368
-    private static let expandDurationSeconds = 0.22
     private static let wordmarkScale: CGFloat = 1.12
     private static let statusDotSidePoints: CGFloat = 7
     private static let groundOpacity = 0.56
     private static let refreshSpinInterval: Duration = .seconds(1)
 
-    private static var maxScrollHeight: CGFloat {
-        (NSScreen.main?.visibleFrame.height ?? fallbackScreenHeightPoints) * screenShareForScrollArea - headerChromeHeight
-    }
+    private var isMotionAllowed: Bool { store.motion && !reduceMotion }
 
     private var problems: [(Provider, ProviderHealth)] {
         catalog.providers.compactMap { provider in
@@ -41,21 +157,22 @@ struct Panel: View {
     }
 
     private func dismiss(_ provider: Provider) {
-        dismissedFailureTimeByProviderID[provider.id] = lastFailureTime(provider)
-        UserDefaults.standard.set(dismissedFailureTimeByProviderID, forKey: Self.dismissedDefaultsKey)
-    }
-
-    private func toggleModelsExpanded(_ cardID: String) {
-        withAnimation(.easeInOut(duration: Self.expandDurationSeconds)) {
-            if cardIDsWithModelsExpanded.contains(cardID) {
-                cardIDsWithModelsExpanded.remove(cardID)
-            } else {
-                cardIDsWithModelsExpanded.insert(cardID)
-            }
+        let applyDismiss = {
+            dismissedFailureTimeByProviderID[provider.id] = lastFailureTime(provider)
+            UserDefaults.standard.set(dismissedFailureTimeByProviderID, forKey: Self.dismissedDefaultsKey)
+        }
+        if isMotionAllowed {
+            withAnimation(Self.disclosureSpring, applyDismiss)
+        } else {
+            applyDismiss()
         }
     }
 
     var body: some View {
+        let _ = L10n.shared.language
+        let maxHeight = maxCardsHeight ?? DesktopWidgetSize.detailed.panelMaxCardsHeight
+        let showsCards = store.error == nil || !store.limits.isEmpty || store.usage != nil
+
         VStack(alignment: .leading, spacing: 12) {
             header
             if let error = store.error {
@@ -94,22 +211,39 @@ struct Panel: View {
                     }
                 }
             }
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 12) { usageSections }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 2)
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+            if showsCards {
+                totalsCard(L("Today"), store.usage)
+                FittingCardsViewport(
+                    maxHeight: maxHeight,
+                    horizontalInset: 16,
+                    topInset: 0,
+                    isDragging: isDraggingAnyCard
+                ) {
+                    WidgetCardsSection(
+                        state: cardsState,
+                        size: .detailed,
+                        tracksDesktopCardFrames: false,
+                        totals: $currentTotals,
+                        isDraggingAnyCard: $isDraggingAnyCard,
+                        onOpenProviders: { open(.providers) },
+                        onCustomize: {
+                            open(.settings)
+                            DesktopWidgetController.shared.requestCustomizationPopover()
+                        }
+                    )
+                }
             }
-            .scrollIndicators(.hidden)
-            .scrollDisabled(contentHeight <= Self.maxScrollHeight)
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(contentHeight, Self.maxScrollHeight))
-            .padding(.horizontal, -16)
         }
         .padding(16)
         .frame(width: Self.panelWidthPoints)
-        .background { Rectangle().fill(Ink.ground.opacity(Self.groundOpacity)).allowsHitTesting(false) }
-        .task { await store.refresh() }
+        .background {
+            if colorScheme == .dark {
+                Rectangle().fill(Ink.ground.opacity(Self.groundOpacity)).allowsHitTesting(false)
+            }
+        }
+        .task {
+            if refreshOnOpen { await store.refresh() }
+        }
         .onChange(of: store.refreshing) { _, isRefreshing in if isRefreshing { turnRefreshIcon() } }
     }
 
@@ -150,13 +284,14 @@ struct Panel: View {
 
     private func open(_ tab: Tab?) { openMain(tab, openWindow) }
 
-    struct ProviderItem: Identifiable {
-        let id: String // "plan:<providerId>"
+    struct ProviderItem: Identifiable, Equatable {
+        let id: String
         let providerId: String
         let name: String
         let logo: String?
         let spend: Spend?
         let balanceLimit: Limit?
+        var defaultActive = true
     }
 
     static func providerItems(
@@ -164,7 +299,8 @@ struct Panel: View {
         balances: [Limit],
         plans: [Limit],
         providers configured: [Provider],
-        logo: (String) -> String?
+        logo: (String) -> String?,
+        includeIdleConfigured: Bool = false
     ) -> [ProviderItem] {
         let planIDs = Set(plans.map(\.id))
         let balanceByName = Dictionary(balances.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
@@ -181,7 +317,8 @@ struct Panel: View {
                     name: spend.name,
                     logo: spend.logo,
                     spend: spend,
-                    balanceLimit: balanceByName[providerID]
+                    balanceLimit: balanceByName[providerID],
+                    defaultActive: true
                 )
             )
         }
@@ -197,84 +334,30 @@ struct Panel: View {
                     name: provider?.displayName ?? balance.title,
                     logo: logo(balance.name) ?? balance.logo(configured),
                     spend: nil,
-                    balanceLimit: balance
+                    balanceLimit: balance,
+                    defaultActive: true
                 )
             )
         }
 
-        return Array(items.prefix(maxProviderItems))
-    }
+        var activeItems = Array(items.prefix(maxProviderItems))
+        guard includeIdleConfigured else { return activeItems }
 
-    @ViewBuilder private var usageSections: some View {
-        totalsCard(L("Today"), store.usage)
-
-        let limits = ordered(store.limits)
-        let agentLimits = limits.filter { !$0.isPlan }
-        let codingPlans = limits.filter(\.isPlan)
-        let spendsToday = Spend.all(store.usage, providers: catalog.providers, logo: catalog.logo)
-        let spendsOfAgentsWithoutLimits = spendsToday.filter { spend in
-            spend.id.hasPrefix("agent:") && !agentLimits.contains { $0.id == spend.id }
+        let activeIDs = Set(activeItems.map(\.providerId))
+        for provider in configured where !activeIDs.contains(provider.id) && !planIDs.contains("plan:" + provider.id) {
+            activeItems.append(
+                ProviderItem(
+                    id: "plan:" + provider.id,
+                    providerId: provider.id,
+                    name: provider.displayName,
+                    logo: logo(provider.id) ?? Logos.provider(provider),
+                    spend: nil,
+                    balanceLimit: nil,
+                    defaultActive: false
+                )
+            )
         }
-        let apiProviders = Self.providerItems(
-            spends: spendsToday,
-            balances: store.balances,
-            plans: limits,
-            providers: catalog.providers,
-            logo: catalog.logo
-        )
-
-        if !agentLimits.isEmpty || !spendsOfAgentsWithoutLimits.isEmpty {
-            SectionBlock(title: L("Coding agents")) {
-                ForEach(agentLimits) { limit in
-                    LimitCard(
-                        limit: limit,
-                        logo: logo(limit),
-                        today: spendsToday.first { $0.id == limit.id },
-                        isExpanded: cardIDsWithModelsExpanded.contains(limit.id),
-                        onToggle: { toggleModelsExpanded(limit.id) }
-                    )
-                }
-                ForEach(spendsOfAgentsWithoutLimits) { spend in
-                    ProviderSpendCard(
-                        title: spend.name,
-                        logo: spend.logo,
-                        balanceLimit: nil,
-                        spend: spend,
-                        isExpanded: cardIDsWithModelsExpanded.contains(spend.id),
-                        onToggle: { toggleModelsExpanded(spend.id) }
-                    )
-                }
-            }
-        }
-
-        if !codingPlans.isEmpty {
-            SectionBlock(title: L("Coding plans")) {
-                ForEach(codingPlans) { plan in
-                    LimitCard(
-                        limit: plan,
-                        logo: logo(plan),
-                        today: spendsToday.first { $0.id == plan.id },
-                        isExpanded: cardIDsWithModelsExpanded.contains(plan.id),
-                        onToggle: { toggleModelsExpanded(plan.id) }
-                    )
-                }
-            }
-        }
-
-        if !apiProviders.isEmpty {
-            SectionBlock(title: L("API providers")) {
-                ForEach(apiProviders) { item in
-                    ProviderSpendCard(
-                        title: item.name,
-                        logo: item.logo,
-                        balanceLimit: item.balanceLimit,
-                        spend: item.spend,
-                        isExpanded: cardIDsWithModelsExpanded.contains(item.id),
-                        onToggle: { toggleModelsExpanded(item.id) }
-                    )
-                }
-            }
-        }
+        return activeItems
     }
 
     struct Day {
@@ -289,6 +372,11 @@ struct Panel: View {
             parts.append(compact(tokens.total) + " tokens")
             parts.append(callsText(calls))
             return parts.joined(separator: " · ")
+        }
+
+        var costLine: String {
+            guard calls > 0 || tokens.total > 0 else { return L("No calls yet") }
+            return panelTotalUSD(cost)
         }
     }
 
@@ -306,15 +394,14 @@ struct Panel: View {
             HStack(spacing: 8) {
                 Text(label).font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
-                Text(all.line).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
+                Text(all.costLine).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
             }
             .padding(.horizontal, 4)
             .help(breakdown)
             PanelHairline()
         }
+        .contentShape(.rect)
     }
-
-    private func logo(_ limit: Limit) -> String? { limit.logo(catalog.providers) }
 
     private func turnRefreshIcon() {
         refreshIconTurns += 1
@@ -336,49 +423,23 @@ extension ProviderHealth {
     }
 }
 
-private struct SectionBlock<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
-            VStack(spacing: 8) {
-                content
-            }
-        }
-    }
-}
-
 private struct PanelCard<Content: View>: View {
     var verticalPadding: CGFloat = 10
     @ViewBuilder let content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        let fill = Color.white.opacity(0.04)
-        let stroke = Ink.line
         content
             .padding(.horizontal, 12)
             .padding(.vertical, verticalPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                shape
-                    .fill(fill)
-                    .overlay {
-                        shape.strokeBorder(stroke, lineWidth: 0.5)
-                    }
-            }
+            .widgetGlassCard(cornerRadius: 11)
     }
 }
 
-private struct PanelHairline: View {
+struct PanelHairline: View {
     var body: some View {
         Rectangle()
-            .fill(Ink.tile)
+            .fill(Ink.line)
             .frame(height: 0.5)
     }
 }
@@ -412,37 +473,15 @@ struct PlanHead<Trailing: View>: View {
     }
 }
 
-private struct BalanceBadge: View {
-    let limit: Limit
-
-    var body: some View {
-        if let balance = panelBalance(limit.balance) {
-            Text(L("Bal \(balance)"))
-                .font(.caption.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(.primary.opacity(0.85))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(
-                    Capsule()
-                        .fill(Ink.tile)
-                )
-                .help(balanceTip(limit))
-        } else if let error = limit.error, !error.isEmpty {
-            Image(systemName: "exclamationmark.circle")
-                .font(.caption)
-                .foregroundStyle(Ink.warn)
-                .help(error)
-        }
-    }
-}
-
 struct TodaySpend: View {
     let spend: Spend?
     var isExpanded: Bool = false
     var onToggle: (() -> Void)? = nil
 
     private static let maxExpandedModels = 10
+    private static let hoverDurationSeconds = 0.12
+
+    @State private var isHoveringToggle = false
 
     var body: some View {
         if let spend {
@@ -472,14 +511,14 @@ struct TodaySpend: View {
                 .monospacedDigit()
                 .help(spend.help)
             } else {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 0) {
                     Button {
                         onToggle?()
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(isHoveringToggle ? .secondary : .tertiary)
                                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                                 .frame(width: 10)
                             Text(L("Today")).foregroundStyle(.secondary).fixedSize()
@@ -489,108 +528,66 @@ struct TodaySpend: View {
                                 .lineLimit(1)
                             Spacer(minLength: 8)
                             Text(summaryLine)
-                                .foregroundStyle(.primary.opacity(0.9))
+                                .foregroundStyle(.primary.opacity(isHoveringToggle ? 1 : 0.9))
                                 .lineLimit(1)
                                 .layoutPriority(1)
                         }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background {
+                            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                .fill(isHoveringToggle ? Ink.hover : .clear)
+                        }
+                        .padding(.horizontal, -6)
+                        .padding(.vertical, -3)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .onHover { isInside in
+                        withAnimation(.easeOut(duration: Self.hoverDurationSeconds)) {
+                            isHoveringToggle = isInside
+                        }
+                    }
                     .help(spend.help)
 
-                    if isExpanded {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(models.prefix(Self.maxExpandedModels)) { model in
-                                let cost = panelCents(model.cost)
-                                HStack(spacing: 10) {
-                                    Text(bareModel(model.name, provider: model.provider))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Spacer(minLength: 8)
-                                    Text(compact(model.tokens.total))
-                                        .foregroundStyle(.secondary)
-                                    Text(cost)
-                                        .foregroundStyle(cost == "—" ? .tertiary : .primary)
-                                        .frame(minWidth: 52, alignment: .trailing)
-                                }
-                                .padding(.leading, 16)
-                                .help(model.tokens.kinds + "\n\n" + callsText(model.calls))
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(models.prefix(Self.maxExpandedModels)) { model in
+                            let cost = panelCents(model.cost)
+                            HStack(spacing: 10) {
+                                Text(bareModel(model.name, provider: model.provider))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Text(compact(model.tokens.total))
+                                    .foregroundStyle(.secondary)
+                                Text(cost)
+                                    .foregroundStyle(cost == "—" ? .tertiary : .primary)
+                                    .frame(minWidth: 52, alignment: .trailing)
                             }
-                            if models.count > Self.maxExpandedModels {
-                                let more = models.count - Self.maxExpandedModels
-                                Text(L("\(more) more models"))
-                                    .foregroundStyle(.tertiary)
-                                    .padding(.leading, 16)
-                            }
+                            .padding(.leading, 16)
+                            .help(model.tokens.kinds + "\n\n" + callsText(model.calls))
                         }
-                        .padding(.top, 1)
-                        .transition(.opacity)
+                        if models.count > Self.maxExpandedModels {
+                            let more = models.count - Self.maxExpandedModels
+                            Text(L("\(more) more models"))
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, 16)
+                        }
                     }
+                    .padding(.top, 6)
+                    .modifier(
+                        CardSlotEffect(
+                            progress: isExpanded ? 1 : 0,
+                            lateralOffset: 0,
+                            verticalOffset: isExpanded ? 0 : -4,
+                            scale: 1,
+                            clipsWhenOpen: true
+                        )
+                    )
                 }
-                .clipped()
                 .font(.caption)
                 .monospacedDigit()
-            }
-        }
-    }
-}
-
-private struct LimitCard: View {
-    let limit: Limit
-    let logo: String?
-    let today: Spend?
-    let isExpanded: Bool
-    let onToggle: () -> Void
-
-    var body: some View {
-        PanelCard {
-            VStack(alignment: .leading, spacing: 8) {
-                PlanHead(title: limit.title, logo: logo, note: planNote(limit))
-                if limit.windows.isEmpty, let error = limit.error {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                } else if !limit.windows.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(windowGroups(limit.windows)) { group in
-                            if let name = group.name {
-                                Text(localizedWindowGroup(name))
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.top, group.id == limit.windows.first?.group ? 0 : 3)
-                            }
-                            ForEach(group.windows, id: \.self) { WindowLine(window: $0) }
-                        }
-                    }
-                }
-                if today != nil {
-                    PanelHairline()
-                    TodaySpend(spend: today, isExpanded: isExpanded, onToggle: onToggle)
-                }
-            }
-        }
-    }
-}
-
-private struct ProviderSpendCard: View {
-    let title: String
-    let logo: String?
-    let balanceLimit: Limit?
-    let spend: Spend?
-    let isExpanded: Bool
-    let onToggle: () -> Void
-
-    var body: some View {
-        PanelCard(verticalPadding: spend == nil ? 8 : 10) {
-            VStack(alignment: .leading, spacing: 7) {
-                PlanHead(title: title, logo: logo) {
-                    if let balanceLimit {
-                        BalanceBadge(limit: balanceLimit)
-                    }
-                }
-                if spend != nil {
-                    PanelHairline()
-                    TodaySpend(spend: spend, isExpanded: isExpanded, onToggle: onToggle)
-                }
             }
         }
     }
@@ -616,7 +613,11 @@ struct WindowLine: View {
             return (L("Started over"), false)
         }
         guard let resetsAt else { return ("", false) }
-        return (L("Resets in \(localizedTimeLeft(resetsAt, now: now))"), false)
+        let left = localizedTimeLeft(resetsAt, now: now)
+        if window.paused == true {
+            return (L("Resets with weekly · \(left)"), false)
+        }
+        return (L("Resets in \(left)"), false)
     }
 
     var body: some View {
@@ -625,7 +626,7 @@ struct WindowLine: View {
         let used = hasStartedOver ? 0 : min(100, max(0, window.used))
         let pace = hasStartedOver ? nil : Pace(window)
         let status = Self.statusText(window: window)
-        let showsResetCountdown = (isHoveringRow || status.urgent) && !status.text.isEmpty
+        let showsResetCountdown = isHoveringRow && !status.text.isEmpty
 
         HStack(spacing: 8) {
             Text(windowName(window))
@@ -652,11 +653,18 @@ struct WindowLine: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .frame(minHeight: 16)
         .contentShape(.rect)
-        .onHover { isInside in
+        .onContinuousHover { phase in
+            let inside: Bool
+            if case .active = phase { inside = true } else { inside = false }
+            guard inside != isHoveringRow else { return }
             withAnimation(.spring(response: Self.resetRevealResponseSeconds, dampingFraction: Self.resetRevealDamping)) {
-                isHoveringRow = isInside
+                isHoveringRow = inside
             }
+        }
+        .onDisappear {
+            isHoveringRow = false
         }
         .clipped()
     }
@@ -664,6 +672,9 @@ struct WindowLine: View {
     private func help(resetsAt: Date?, _ pace: Pace?) -> String {
         let formatDateTime = { (date: Date) in date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(L10n.locale)) }
         guard let resetsAt else { return "" }
+        if window.paused == true {
+            return L("Paused while weekly limit is full; starts over \(formatDateTime(resetsAt))")
+        }
         guard let runsOutAt = pace?.runsOut else {
             return L("Starts over \(formatDateTime(resetsAt))")
         }

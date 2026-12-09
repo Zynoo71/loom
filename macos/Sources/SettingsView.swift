@@ -9,11 +9,9 @@ struct SettingsView: View {
     @State private var appearance = Appearance.current
     @State private var recording: Recording?
     @State private var recordingError: String?
-    @State private var isCustomizingWidget = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var store: Store { Store.shared }
     private var l10n: L10n { L10n.shared }
-    private var widgetConfig: DesktopWidgetConfig { DesktopWidgetConfig.shared }
     private var updater: Updater { Updater.shared }
 
     var body: some View {
@@ -26,7 +24,9 @@ struct SettingsView: View {
                         .padding(.horizontal, 20)
                         .padding(.vertical, 16)
                         .frame(minHeight: viewport.size.height, alignment: .center)
+                        .hideAppKitScrollers()
                 }
+                .scrollIndicators(.never)
             }
         }
         .whenShown(.settings, id: "\(store.answering == true)") {
@@ -40,10 +40,13 @@ struct SettingsView: View {
 
 
     private var lightHairlineSettings: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             lightGeneralPane
+            RowDivider()
             lightDesktopPane
+            RowDivider()
             lightCallsPane
+            RowDivider()
             lightUpdatesPane
         }
         .frame(maxWidth: 640, alignment: .leading)
@@ -52,26 +55,18 @@ struct SettingsView: View {
 
     private var lightGeneralPane: some View {
         lightHairlineGroup(title: L("General")) {
-            lightHairlineRow(
-                title: L("Appearance"),
-                subtitle: appearanceHint(appearance)
-            ) {
+            lightHairlineRow(title: L("Appearance")) {
                 lightThemeIconSegmented
             }
-            RowDivider()
-            lightHairlineRow(
-                title: L("Language"),
-                subtitle: L("Applies to the main window, menu bar panel and desktop widget.")
-            ) {
+            lightHairlineRow(title: L("Language")) {
                 MenuPicker(
                     options: AppLanguage.allCases.map { ($0, $0.label) },
                     value: Binding(get: { l10n.language }, set: { l10n.language = $0 })
                 )
             }
-            RowDivider()
             lightHairlineRow(
                 title: L("Open at Login"),
-                subtitle: loginError ?? L("Starts Loom and its gateway when you log in."),
+                subtitle: loginError,
                 isError: loginError != nil
             ) {
                 MonoSettingsSwitch(isOn: Binding(get: { opensAtLogin }, set: { isOn in
@@ -79,55 +74,22 @@ struct SettingsView: View {
                     opensAtLogin = LoginItem.isOn
                 }))
             }
-            RowDivider()
-            lightHairlineRow(
-                title: L("Animate logo"),
-                subtitle: L("Lights up while requests pass through, in the menu bar and the sidebar.")
-            ) {
+            lightHairlineRow(title: L("Animate logo")) {
                 MonoSettingsSwitch(isOn: Binding(get: { store.motion }, set: { store.motion = $0 }))
             }
         }
     }
 
     private var lightDesktopPane: some View {
-        let opacityPercent = Int((widgetConfig.opacity * 100).rounded())
-        let widgetSubtitle = widgetConfig.enabled
-            ? "\(widgetConfig.size.label) · \(widgetConfig.source.label) · \(widgetConfig.period.label) · \(opacityPercent)%"
-            : L("Pin a live Liquid Glass usage widget directly onto your desktop.")
-
-        return lightHairlineGroup(title: L("Menu bar & Desktop")) {
-            lightHairlineRow(
-                title: L("Show in menu bar"),
-                subtitle: store.inMenuBar
-                    ? L("The logo, opening the panel.")
-                    : L("Hidden: loom open, in a terminal, brings back the window.")
-            ) {
+        lightHairlineGroup(title: L("Menu bar & Desktop")) {
+            lightHairlineRow(title: L("Show in menu bar")) {
                 MonoSettingsSwitch(isOn: Binding(get: { store.inMenuBar }, set: { store.inMenuBar = $0 }))
             }
-            RowDivider()
-            lightHairlineRow(
-                title: L("Desktop widget"),
-                subtitle: widgetSubtitle
-            ) {
-                HStack(spacing: 10) {
-                    Button(L("Customize…")) {
-                        isCustomizingWidget.toggle()
-                    }
-                    .buttonStyle(Secondary())
-                    .popover(isPresented: $isCustomizingWidget, arrowEdge: .bottom) {
-                        ScrollView {
-                            DesktopWidgetSettingsSection(agentsShown: DesktopWidgetController.shared.agentsShown)
-                                .padding(14)
-                        }
-                        .frame(width: 440, height: 460)
-                        .task { await DesktopWidgetController.shared.reloadAgentsShown() }
-                    }
-
-                    MonoSettingsSwitch(isOn: Binding(
-                        get: { widgetConfig.enabled },
-                        set: { widgetConfig.enabled = $0 }
-                    ))
+            lightHairlineRow(title: L("Panel & Widget")) {
+                Button(L("Customize…")) {
+                    DesktopWidgetController.shared.presentCustomizationDialog()
                 }
+                .buttonStyle(OutlineDialogTriggerStyle())
             }
         }
     }
@@ -136,7 +98,7 @@ struct SettingsView: View {
         lightHairlineGroup(title: L("Calls")) {
             lightHairlineRow(
                 title: L("Record bodies"),
-                subtitle: recordingError ?? L("Keeps each request and response in full, to read on its call."),
+                subtitle: recordingError,
                 isError: recordingError != nil
             ) {
                 HStack(spacing: 10) {
@@ -168,7 +130,6 @@ struct SettingsView: View {
                 updateControls
             }
             if let release = updater.availableRelease, let notes = release.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
-                RowDivider()
                 HStack(alignment: .top, spacing: 12) {
                     Text(notes)
                         .font(.ui(0.808))
@@ -181,13 +142,9 @@ struct SettingsView: View {
                     .buttonStyle(Secondary())
                     .controlSize(.small)
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, 6)
             }
-            RowDivider()
-            lightHairlineRow(
-                title: L("Check automatically"),
-                subtitle: L("Checks GitHub Releases daily and lets you install updates in place.")
-            ) {
+            lightHairlineRow(title: L("Check automatically")) {
                 MonoSettingsSwitch(isOn: Binding(
                     get: { updater.automaticallyChecks },
                     set: { updater.automaticallyChecks = $0 }
@@ -196,12 +153,12 @@ struct SettingsView: View {
         }
     }
 
-    private var updateSubtitle: String {
+    private var updateSubtitle: String? {
         switch updater.status {
         case .idle:
             if updater.isDevelopmentBuild { return L("Development build.") }
             if let checkedAt = updater.lastCheckedAt { return L("Last checked \(timeAgo(checkedAt)).") }
-            return L("Checks GitHub Releases for newer versions.")
+            return nil
         case .checking:
             return L("Checking for updates…")
         case .upToDate:
@@ -317,21 +274,13 @@ struct SettingsView: View {
         .background(Ink.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
-    private func appearanceHint(_ mode: Appearance) -> String {
-        switch mode {
-        case .auto: L("Follow the system or stay in Light or Dark.")
-        case .light: L("Light")
-        case .dark: L("Dark")
-        }
-    }
-
     private func lightHairlineGroup<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.ui(0.885, .medium))
                 .foregroundStyle(Ink.muted)
-            VStack(spacing: 0) {
-                RowDivider()
+                .padding(.bottom, 2)
+            VStack(spacing: 2) {
                 content()
             }
         }
@@ -339,7 +288,7 @@ struct SettingsView: View {
 
     private func lightHairlineRow<Control: View>(
         title: String,
-        subtitle: String,
+        subtitle: String? = nil,
         isError: Bool = false,
         @ViewBuilder control: () -> Control
     ) -> some View {
@@ -348,16 +297,18 @@ struct SettingsView: View {
                 Text(title)
                     .font(.ui(0.962, .medium))
                     .foregroundStyle(Ink.fg)
-                Text(subtitle)
-                    .font(.ui(0.808))
-                    .foregroundStyle(isError ? Ink.bad : Ink.muted)
-                    .lineLimit(1)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.ui(0.808))
+                        .foregroundStyle(isError ? Ink.bad : Ink.muted)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 12)
             control()
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 48)
+        .padding(.vertical, 6)
+        .frame(minHeight: 38)
     }
 
     private func daysLabel(_ days: Int) -> String {
@@ -381,7 +332,7 @@ struct SettingsView: View {
     }
 }
 
-private struct MonoSettingsSwitch: View {
+struct MonoSettingsSwitch: View {
     @Binding var isOn: Bool
     var disabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -411,6 +362,42 @@ private struct MonoSettingsSwitch: View {
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+    }
+}
+
+private struct OutlineDialogTriggerStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration)
+    }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @Environment(\.colorScheme) private var colorScheme
+        @State private var isHovered = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            let fillColor: Color = if colorScheme == .dark {
+                Color.white.opacity(configuration.isPressed ? 0.03 : (isHovered ? 0.09 : 0.05))
+            } else {
+                configuration.isPressed ? Ink.press : (isHovered ? Ink.well : Color.white)
+            }
+
+            configuration.label
+                .font(.ui(0.923, .medium))
+                .foregroundStyle(Ink.fg)
+                .padding(.horizontal, 13)
+                .frame(height: 30)
+                .background(shape.fill(fillColor))
+                .overlay(shape.strokeBorder(isHovered ? Ink.edge : Ink.line, lineWidth: 1))
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.05), radius: 1.5, y: 1)
+                .contentShape(shape)
+                .onHover { inside in
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        isHovered = inside
+                    }
+                }
+        }
     }
 }
 

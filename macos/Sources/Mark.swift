@@ -10,8 +10,63 @@ enum Mark {
     private static let pixelsPerPoint = 2
     private static let samplesPerPixelSide = 4
     private static let segmentsPerStroke = 200
+    private static let cache = ImageCache()
+
+    private final class ImageCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var staticByPoints: [Int: NSImage] = [:]
+        private var frameByPoints: [Int: (seconds: Double, dim: Double, image: NSImage)] = [:]
+
+        func staticImage(key: Int, render: () -> NSImage) -> NSImage {
+            lock.lock()
+            if let cached = staticByPoints[key] {
+                lock.unlock()
+                return cached
+            }
+            lock.unlock()
+            let rendered = render()
+            lock.lock()
+            staticByPoints[key] = rendered
+            lock.unlock()
+            return rendered
+        }
+
+        func frameImage(key: Int, seconds: Double, dim: Double, render: () -> NSImage) -> NSImage {
+            lock.lock()
+            if let cached = frameByPoints[key], cached.seconds == seconds, cached.dim == dim {
+                lock.unlock()
+                return cached.image
+            }
+            lock.unlock()
+            let rendered = render()
+            lock.lock()
+            frameByPoints[key] = (seconds, dim, rendered)
+            lock.unlock()
+            return rendered
+        }
+    }
+
+    private static func pointsKey(_ points: CGFloat) -> Int {
+        Int((points * 10).rounded())
+    }
+
+    static func image(points: CGFloat, glow: (seconds: Double, dim: Double)?) -> NSImage {
+        guard let glow else { return image(points: points) }
+        return cache.frameImage(key: pointsKey(points), seconds: glow.seconds, dim: glow.dim) {
+            renderImage(points: points, lit: lit(seconds: glow.seconds, dim: glow.dim))
+        }
+    }
 
     static func image(points: CGFloat, lit opacityOfThreadAt: ((_ thread: Int, _ x: Double) -> Double)? = nil) -> NSImage {
+        if let opacityOfThreadAt {
+            return renderImage(points: points, lit: opacityOfThreadAt)
+        }
+        return cache.staticImage(key: pointsKey(points)) {
+            renderImage(points: points, lit: nil)
+        }
+    }
+
+    private static func renderImage(points: CGFloat, lit opacityOfThreadAt: ((_ thread: Int, _ x: Double) -> Double)?) -> NSImage {
         let pixelSide = Int(points * CGFloat(pixelsPerPoint)), sampleSide = pixelSide * samplesPerPixelSide
         let samplesPerUnit = Double(sampleSide) / squareSide, halfWidth = strokeWidth / 2
         var coverage = [Double](repeating: 0, count: sampleSide * sampleSide)

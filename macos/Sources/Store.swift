@@ -9,6 +9,7 @@ import SwiftUI
 
     var limits: [Limit] = []
     var balances: [Limit] = []
+    var agentsShown: [AgentShown] = []
     var usage: UsageReport? // today's
     var error: String?
     /// Only a refresh the user asked for: that one turns the refresh icon.
@@ -42,16 +43,46 @@ import SwiftUI
             async let limitsRequest = API.get("/limits", as: LimitsReply.self)
             async let healthRequest = API.get("/healthz", as: Health.self)
             async let usageRequest = API.get("/usage?period=today", as: UsageReport.self)
+            async let agentsRequest = try? API.get("/config/agents", as: AgentShown.List.self)
             let (limitsReply, health, usageReport) = try await (limitsRequest, healthRequest, usageRequest)
-            limits = limitsReply.limits
-            balances = limitsReply.balances ?? []
+            var changed = false
+            if let agentsList = await agentsRequest, agentsShown != agentsList.agents {
+                agentsShown = agentsList.agents
+                changed = true
+            }
+            if limits != limitsReply.limits {
+                limits = limitsReply.limits
+                changed = true
+            }
+            let nextBalances = limitsReply.balances ?? []
+            if balances != nextBalances {
+                balances = nextBalances
+                changed = true
+            }
             Catalog.shared.remember(health.providers)
-            usage = usageReport
-            error = nil
+            if fresh || Catalog.shared.info == nil {
+                _ = try? await Catalog.shared.loadInfo()
+            }
+            if usage != usageReport {
+                usage = usageReport
+                changed = true
+            }
+            if error != nil {
+                error = nil
+                changed = true
+            }
+            let now = Date.now
+            if changed || fresh || now.timeIntervalSince(DesktopWidgetController.shared.updatedAt) >= 30 {
+                DesktopWidgetController.shared.updatedAt = now
+            }
             if let again = try await limitsReply.again(fresh: fresh) {
-                withAnimation(.smooth) {
-                    limits = again.limits
-                    balances = again.balances ?? []
+                let againBalances = again.balances ?? []
+                if limits != again.limits || balances != againBalances {
+                    withAnimation(.smooth) {
+                        if limits != again.limits { limits = again.limits }
+                        if balances != againBalances { balances = againBalances }
+                        DesktopWidgetController.shared.updatedAt = .now
+                    }
                 }
             }
         } catch {
@@ -89,13 +120,14 @@ import SwiftUI
                 inflightCount = activity.inflight
                 let haveMoreStarted = lastStartedCount.map { activity.started > $0 } ?? false
                 if motion && (activity.inflight > 0 || haveMoreStarted) { keepLightRunning() }
-                if DesktopWidgetConfig.shared.enabled && activity.inflight == 0 && (wasBusy || haveMoreStarted) {
+                if (DesktopWidgetConfig.shared.enabled || StatusItem.shared.isPanelVisible)
+                    && activity.inflight == 0
+                    && (wasBusy || haveMoreStarted) {
                     widgetRefresh?.cancel()
                     widgetRefresh = Task {
                         try? await Task.sleep(for: Self.widgetRefreshDelay)
                         if !Task.isCancelled {
                             await refresh()
-                            await DesktopWidgetController.shared.refreshPeriodUsageIfNeeded()
                         }
                     }
                 }
@@ -128,7 +160,7 @@ import SwiftUI
                 lightTime += Date.now.timeIntervalSince(lastFrameAt) * speed
                 lastFrameAt = .now
                 glow = (lightTime, dim)
-                if inMenuBar { icon = Mark.image(points: markPoints, lit: Mark.lit(seconds: lightTime, dim: dim)) }
+                if inMenuBar { icon = Mark.image(points: markPoints, glow: (lightTime, dim)) }
                 try? await Task.sleep(for: .milliseconds(Int(1000 / Light.framesPerSecond)))
             }
             glow = nil
