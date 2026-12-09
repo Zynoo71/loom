@@ -403,7 +403,11 @@ extension SharedAppStateTests {
     @Test @MainActor func desktopWidgetWindowDragsFromHeaderAndLeavesCardAreaForReordering() throws {
         let controller = DesktopWidgetController.shared
         controller.clearAllCardFrames()
-        defer { controller.clearAllCardFrames() }
+        controller.clearAllHeaderControlFrames()
+        defer {
+            controller.clearAllCardFrames()
+            controller.clearAllHeaderControlFrames()
+        }
 
         let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
         let container = TopPinnedHostContainer(frame: NSRect(x: 0, y: 0, width: 292, height: 320))
@@ -599,11 +603,20 @@ extension SharedAppStateTests {
         #expect(store.usagePeriod == .today)
         #expect(store.usage?.period == "today")
         #expect(store.usage?.totals.cost?["USD"] == 12.5)
+
+        store.setUsage(nil, for: .week)
+        store.cycleUsagePeriod(fetch: false)
+        #expect(store.usagePeriod == .today)
+        #expect(store.usage?.period == "today")
+        store.setUsage(weekReport, for: .week)
+        #expect(store.usagePeriod == .week)
+        #expect(store.usage?.period == "7d")
     }
 
     @Test @MainActor func desktopWidgetHeaderControlAreaBlocksWindowDrag() throws {
         let controller = DesktopWidgetController.shared
         controller.clearAllCardFrames()
+        controller.clearAllHeaderControlFrames()
         defer { controller.clearAllCardFrames() }
 
         let canvas = PanelCanvasView(frame: NSRect(x: 0, y: 0, width: 424, height: 1016))
@@ -648,6 +661,10 @@ extension SharedAppStateTests {
         widgetWindow.sendEvent(try mouse(.leftMouseUp, windowPoint: periodButtonPoint))
 
         #expect(widgetWindow.frame.origin == startOrigin)
+        #expect(controller.isHeaderControlArea(at: CGPoint(x: 30, y: 50)))
+
+        // Going offline clears the card frames; the period button stays put and is not measured again.
+        controller.clearAllCardFrames()
         #expect(controller.isHeaderControlArea(at: CGPoint(x: 30, y: 50)))
     }
 }

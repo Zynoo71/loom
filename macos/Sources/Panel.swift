@@ -375,7 +375,7 @@ struct Panel: View {
         return activeItems
     }
 
-    struct Day {
+    struct PeriodTotals {
         var calls = 0
         var tokens = Tokens()
         var cost: [String: Double] = [:]
@@ -396,13 +396,13 @@ struct Panel: View {
     }
 
     private func totalsCard(_ period: UsagePeriod, _ report: UsageReport?) -> some View {
-        let loom = Day(calls: report?.totals.calls ?? 0, tokens: report?.totals.tokens ?? Tokens(), cost: report?.totals.cost ?? [:])
-        let own = (report?.direct ?? []).reduce(into: Day()) { day, group in
+        let loom = PeriodTotals(calls: report?.totals.calls ?? 0, tokens: report?.totals.tokens ?? Tokens(), cost: report?.totals.cost ?? [:])
+        let own = (report?.direct ?? []).reduce(into: PeriodTotals()) { day, group in
             day.calls += group.calls
             day.tokens = day.tokens + group.tokens
             for (currency, amount) in group.cost ?? [:] { day.cost[currency, default: 0] += amount }
         }
-        var all = Day(calls: loom.calls + own.calls, tokens: loom.tokens + own.tokens, cost: loom.cost)
+        var all = PeriodTotals(calls: loom.calls + own.calls, tokens: loom.tokens + own.tokens, cost: loom.cost)
         for (currency, amount) in own.cost { all.cost[currency, default: 0] += amount }
         let breakdown = L("\(all.tokens.kinds)\n\nThrough Loom: \(loom.line)\nDirect, the agents to their own services: \(own.line)")
         let costLine = all.costLine
@@ -533,7 +533,7 @@ private struct PeriodCyclePressStyle: ButtonStyle {
     }
 }
 
-private struct TrackedHeaderControlModifier: ViewModifier {
+struct TrackedHeaderControlModifier: ViewModifier {
     let id: String?
     let hitPadding: CGSize
 
@@ -582,7 +582,7 @@ struct PlanHead<Trailing: View>: View {
     }
 }
 
-struct TodaySpend: View {
+struct PeriodSpend: View {
     let spend: Spend?
     var isExpanded: Bool = false
     var onToggle: (() -> Void)? = nil
@@ -595,7 +595,7 @@ struct TodaySpend: View {
     var body: some View {
         if let spend {
             let models = spend.models
-            let summaryLine = Panel.Day(calls: spend.group.calls, tokens: spend.group.tokens, cost: spend.group.cost ?? [:]).line
+            let summaryLine = Panel.PeriodTotals(calls: spend.group.calls, tokens: spend.group.tokens, cost: spend.group.cost ?? [:]).line
 
             let periodLabel = Store.shared.usagePeriod.label
             if models.count <= 1 {

@@ -176,7 +176,6 @@ import SwiftUI
 
     func clearAllCardFrames() {
         cardFrames.removeAll()
-        headerControlFrames.removeAll()
         scrollViewport = .null
     }
 
@@ -186,6 +185,10 @@ import SwiftUI
         } else {
             headerControlFrames.removeValue(forKey: id)
         }
+    }
+
+    func clearAllHeaderControlFrames() {
+        headerControlFrames.removeAll()
     }
 
     func clearHeaderControlFrame(for id: String) {

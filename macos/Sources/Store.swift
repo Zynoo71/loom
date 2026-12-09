@@ -34,7 +34,8 @@ enum UsagePeriod: String, CaseIterable, Sendable {
     var agentsShown: [AgentShown] = []
     var usagePeriod: UsagePeriod = .today
     var usage: UsageReport?
-    @ObservationIgnored private var usageByPeriod: [UsagePeriod: UsageReport] = [:]
+    @ObservationIgnored private var usageByPeriod: [UsagePeriod: LoadedUsage] = [:]
+    @ObservationIgnored private var pendingUsagePeriod: UsagePeriod?
     @ObservationIgnored private var periodFetchTask: Task<Void, Never>?
     var error: String?
     /// Only a refresh the user asked for: that one turns the refresh icon.
@@ -59,22 +60,34 @@ enum UsagePeriod: String, CaseIterable, Sendable {
         }
     }
 
+    private struct LoadedUsage {
+        let report: UsageReport
+        let requestedAt: Date
+    }
+
+    private static let cachedUsageShownAtOnceSeconds: TimeInterval = 120
+
     func setUsage(_ report: UsageReport?, for period: UsagePeriod) {
         if let report {
-            usageByPeriod[period] = report
+            usageByPeriod[period] = LoadedUsage(report: report, requestedAt: .now)
         } else {
             usageByPeriod.removeValue(forKey: period)
         }
-        if usagePeriod == period && usage != report {
+        if let report, pendingUsagePeriod == period {
+            pendingUsagePeriod = nil
+            show(report, for: period)
+        } else if usagePeriod == period && usage != report {
             usage = report
         }
     }
 
     func cycleUsagePeriod(fetch: Bool = true) {
-        let next = usagePeriod.next
-        usagePeriod = next
-        if let cached = usageByPeriod[next], usage != cached {
-            usage = cached
+        let next = (pendingUsagePeriod ?? usagePeriod).next
+        if let cached = usageByPeriod[next], -cached.requestedAt.timeIntervalSinceNow < Self.cachedUsageShownAtOnceSeconds {
+            pendingUsagePeriod = nil
+            show(cached.report, for: next)
+        } else {
+            pendingUsagePeriod = next
         }
         guard fetch else { return }
         periodFetchTask?.cancel()
@@ -85,17 +98,35 @@ enum UsagePeriod: String, CaseIterable, Sendable {
     }
 
     func loadUsage(for period: UsagePeriod) async {
+        let requestedAt = Date.now
         do {
             let loaded = try await API.get("/usage?period=\(period.rawValue)", as: UsageReport.self)
             guard !Task.isCancelled else { return }
-            usageByPeriod[period] = loaded
-            if usagePeriod == period && usage != loaded {
+            let isNewest = remember(loaded, for: period, requestedAt: requestedAt)
+            if pendingUsagePeriod == period {
+                pendingUsagePeriod = nil
+                show(usageByPeriod[period]?.report ?? loaded, for: period)
+            } else if isNewest && usagePeriod == period && usage != loaded {
                 usage = loaded
                 DesktopWidgetController.shared.updatedAt = .now
             }
         } catch {
-            if Task.isCancelled { return }
+            if !Task.isCancelled && pendingUsagePeriod == period { pendingUsagePeriod = nil }
         }
+    }
+
+    private func show(_ report: UsageReport, for period: UsagePeriod) {
+        if usagePeriod != period { usagePeriod = period }
+        if usage != report {
+            usage = report
+            DesktopWidgetController.shared.updatedAt = .now
+        }
+    }
+
+    private func remember(_ report: UsageReport, for period: UsagePeriod, requestedAt: Date) -> Bool {
+        if let cached = usageByPeriod[period], cached.requestedAt > requestedAt { return false }
+        usageByPeriod[period] = LoadedUsage(report: report, requestedAt: requestedAt)
+        return true
     }
 
     /// Opening the panel reads quietly, and Loom's re-read of limits five minutes old lands in place when it ends;
@@ -104,6 +135,7 @@ enum UsagePeriod: String, CaseIterable, Sendable {
         if fresh { refreshing = true }
         defer { if fresh { refreshing = false } }
         let requestedPeriod = usagePeriod
+        let requestedAt = Date.now
         do {
             async let limitsRequest = API.get("/limits", as: LimitsReply.self)
             async let healthRequest = API.get("/healthz", as: Health.self)
@@ -128,8 +160,8 @@ enum UsagePeriod: String, CaseIterable, Sendable {
             if fresh || Catalog.shared.info == nil {
                 _ = try? await Catalog.shared.loadInfo()
             }
-            usageByPeriod[requestedPeriod] = usageReport
-            if usagePeriod == requestedPeriod && usage != usageReport {
+            let isNewest = remember(usageReport, for: requestedPeriod, requestedAt: requestedAt)
+            if isNewest && usagePeriod == requestedPeriod && usage != usageReport {
                 usage = usageReport
                 changed = true
             }

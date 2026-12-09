@@ -565,7 +565,7 @@ private struct PanelSlotHarnessView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(id).font(.callout.weight(.semibold))
                     if id == "antigravity" {
-                        TodaySpend(spend: spend, isExpanded: model.isModelsExpanded)
+                        PeriodSpend(spend: spend, isExpanded: model.isModelsExpanded)
                     }
                 }
                 .padding(10)
@@ -676,7 +676,7 @@ extension SharedAppStateTests {
         let initialHeight = model.measuredHeight
         #expect(initialHeight > 100)
 
-        // 1. Expand TodaySpend ("今天 · 4 个模型") -> smooth intermediate heights AND strictly monotonic window resizes (0 jitter reversals).
+        // 1. Expand PeriodSpend ("今天 · 4 个模型") -> smooth intermediate heights AND strictly monotonic window resizes (0 jitter reversals).
         resizedFrames.removeAll()
         withAnimation(Panel.disclosureSpring) { model.isModelsExpanded = true }
         let expandSamples = sampleHeights()
@@ -686,7 +686,7 @@ extension SharedAppStateTests {
         let expandReversals = zip(resizedFrames, resizedFrames.dropFirst()).filter { $1.height < $0.height }.count
         #expect(expandReversals == 0 && resizedFrames.allSatisfy { $0.maxY == pinnedTopY })
 
-        // 2. Collapse TodaySpend -> smooth intermediate heights AND strictly monotonic window shrink (0 jitter reversals).
+        // 2. Collapse PeriodSpend -> smooth intermediate heights AND strictly monotonic window shrink (0 jitter reversals).
         resizedFrames.removeAll()
         withAnimation(Panel.disclosureSpring) { model.isModelsExpanded = false }
         let collapseSamples = sampleHeights()

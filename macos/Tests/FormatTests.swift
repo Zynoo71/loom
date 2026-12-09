@@ -223,8 +223,8 @@ import Testing
     #expect(panelTotalUSD(["USD": 10.0, "CNY": 7.25, "credits": 500], tokens: noTokens, calls: 1) == "≈$11.00 + 500 credits")
     #expect(panelTotalUSD(["CNY": 0.01], tokens: noTokens, calls: 1) == "≈<$0.01")
     #expect(panelTotalUSD(["USD": 1.0, "KRW": 15000], tokens: noTokens, calls: 1) == "$1.00 + 15,000.00 KRW")
-    #expect(Panel.Day(calls: 3, tokens: Tokens(in: 100, out: 50), cost: ["USD": 242.64, "CNY": 30.89]).costLine == "≈$246.90")
-    #expect(Panel.Day(calls: 40, tokens: Tokens(in: 2_000_000), cost: [:]).costLine == "2M tokens · 40 calls")
+    #expect(Panel.PeriodTotals(calls: 3, tokens: Tokens(in: 100, out: 50), cost: ["USD": 242.64, "CNY": 30.89]).costLine == "≈$246.90")
+    #expect(Panel.PeriodTotals(calls: 40, tokens: Tokens(in: 2_000_000), cost: [:]).costLine == "2M tokens · 40 calls")
     #expect(localizedWindowGroup("Claude and GPT") == "Claude and GPT")
 
     let report = try JSONDecoder().decode(UsageReport.self, from: Data("""

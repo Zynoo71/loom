@@ -10,7 +10,7 @@ func desktopWidgetVendorFigures(_ vendor: DesktopWidgetVendorRow, size: DesktopW
     if size == .standard || balance != nil {
         spend = hasCost ? desktopWidgetCost(vendor.cost) : "\(compact(vendor.tokens.total)) tok"
     } else {
-        spend = Panel.Day(calls: vendor.calls, tokens: vendor.tokens, cost: vendor.cost).line
+        spend = Panel.PeriodTotals(calls: vendor.calls, tokens: vendor.tokens, cost: vendor.cost).line
     }
     return (spend, balance)
 }
@@ -436,9 +436,10 @@ struct WidgetCardsSection: View {
                                 let rowHeight = isDetailed
                                     ? DesktopWidgetVendorCard.detailedCollapsedRowHeight
                                     : DesktopWidgetVendorCard.standardCollapsedRowHeight
-                                let maxVendorsHeight = CGFloat(maxVisibleVendors) * rowHeight + vendorVerticalPadding * 2
+                                let cappedVendorsHeight = CGFloat(maxVisibleVendors) * rowHeight + vendorVerticalPadding * 2
+                                let showsEveryVendor = state.vendorReordering.isLifting || !state.expandedVendorIDs.isEmpty
                                 FittingCardsViewport(
-                                    maxHeight: maxVendorsHeight,
+                                    maxHeight: showsEveryVendor ? .infinity : cappedVendorsHeight,
                                     horizontalInset: 0,
                                     topInset: 0,
                                     isDragging: state.vendorReordering.isLifting
@@ -447,6 +448,7 @@ struct WidgetCardsSection: View {
                                         .padding(.horizontal, vendorHorizontalPadding)
                                         .padding(.vertical, vendorVerticalPadding)
                                 }
+                                .clipShape(.rect(cornerRadius: vendorCornerRadius))
                             } else {
                                 vendorRows
                                     .padding(.horizontal, vendorHorizontalPadding)
@@ -454,7 +456,6 @@ struct WidgetCardsSection: View {
                             }
                         }
                         .widgetGlassCard(cornerRadius: vendorCornerRadius)
-                        .clipShape(.rect(cornerRadius: vendorCornerRadius))
                         .padding(.top, (!isDetailed && state.visibleAgents.isEmpty) ? 0 : cardGap)
                     }
                     .panelCardSlot(isExiting: isVendorSectionExiting)
@@ -612,7 +613,7 @@ private struct DesktopWidgetHeader: View {
                     .animation(.easeOut(duration: 0.14), value: showsActions)
 
                     if showsTotals {
-                        let costLine = Panel.Day(calls: totals.calls, tokens: totals.tokens, cost: totals.cost).costLine
+                        let costLine = Panel.PeriodTotals(calls: totals.calls, tokens: totals.tokens, cost: totals.cost).costLine
                         VStack(spacing: 8) {
                             HStack(spacing: 8) {
                                 PanelPeriodCycleButton(
@@ -725,6 +726,7 @@ private struct DesktopWidgetCircleIconButton: View {
         .buttonStyle(.plain)
         .opacity(prominent ? 1.0 : 0.65)
         .help(tip)
+        .modifier(TrackedHeaderControlModifier(id: "icon-" + symbol, hitPadding: .zero))
     }
 }
 
@@ -833,7 +835,7 @@ private struct DesktopWidgetAgentCard: View {
             }
             if let spend = agent.spend {
                 PanelHairline()
-                TodaySpend(spend: spend, isExpanded: isModelsExpanded, onToggle: onToggleModels)
+                PeriodSpend(spend: spend, isExpanded: isModelsExpanded, onToggle: onToggleModels)
             }
         }
         .padding(.horizontal, 12)
