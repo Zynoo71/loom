@@ -203,6 +203,7 @@ struct WidgetCardsSection: View {
     @Bindable var state: WidgetCardsState
     let size: DesktopWidgetSize
     let tracksDesktopCardFrames: Bool
+    var maxVisibleVendors: Int? = nil
     @Binding var totals: DesktopWidgetTotals
     @Binding var isDraggingAnyCard: Bool
     let onOpenProviders: () -> Void
@@ -408,7 +409,10 @@ struct WidgetCardsSection: View {
                             .padding(.bottom, -1)
                         }
 
-                        VStack(alignment: .leading, spacing: 0) {
+                        let vendorVerticalPadding: CGFloat = isDetailed ? 5 : 4
+                        let vendorHorizontalPadding: CGFloat = isDetailed ? 5 : 4
+                        let vendorCornerRadius: CGFloat = isDetailed ? 11 : 10
+                        let vendorRows = VStack(alignment: .leading, spacing: 0) {
                             ForEach(state.visibleVendors) { vendor in
                                 let isCardExiting = state.exitingIDs.contains(vendor.id) && !isVendorSectionExiting
                                 DesktopWidgetVendorCard(
@@ -426,9 +430,31 @@ struct WidgetCardsSection: View {
                                 .zIndex(state.vendorReordering.isLifted(vendor) ? 1 : 0)
                             }
                         }
-                        .padding(.horizontal, isDetailed ? 5 : 4)
-                        .padding(.vertical, isDetailed ? 5 : 4)
-                        .widgetGlassCard(cornerRadius: isDetailed ? 11 : 10)
+
+                        Group {
+                            if let maxVisibleVendors {
+                                let rowHeight = isDetailed
+                                    ? DesktopWidgetVendorCard.detailedCollapsedRowHeight
+                                    : DesktopWidgetVendorCard.standardCollapsedRowHeight
+                                let maxVendorsHeight = CGFloat(maxVisibleVendors) * rowHeight + vendorVerticalPadding * 2
+                                FittingCardsViewport(
+                                    maxHeight: maxVendorsHeight,
+                                    horizontalInset: 0,
+                                    topInset: 0,
+                                    isDragging: state.vendorReordering.isLifting
+                                ) {
+                                    vendorRows
+                                        .padding(.horizontal, vendorHorizontalPadding)
+                                        .padding(.vertical, vendorVerticalPadding)
+                                }
+                            } else {
+                                vendorRows
+                                    .padding(.horizontal, vendorHorizontalPadding)
+                                    .padding(.vertical, vendorVerticalPadding)
+                            }
+                        }
+                        .widgetGlassCard(cornerRadius: vendorCornerRadius)
+                        .clipShape(.rect(cornerRadius: vendorCornerRadius))
                         .padding(.top, (!isDetailed && state.visibleAgents.isEmpty) ? 0 : cardGap)
                     }
                     .panelCardSlot(isExiting: isVendorSectionExiting)
@@ -934,6 +960,9 @@ private struct DesktopWidgetMiniGaugeCell: View {
 }
 
 private struct DesktopWidgetVendorCard: View {
+    static let detailedCollapsedRowHeight: CGFloat = 34
+    static let standardCollapsedRowHeight: CGFloat = 28
+
     let vendor: DesktopWidgetVendorRow
     let size: DesktopWidgetSize
     let reservesChevronSlot: Bool
@@ -1068,6 +1097,7 @@ private struct DesktopWidgetVendorCard: View {
                     .foregroundStyle(.tertiary)
             }
         }
+        .frame(minHeight: 22)
     }
 
     private func balanceBadge(_ text: String) -> some View {

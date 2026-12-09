@@ -1073,4 +1073,55 @@ extension SharedAppStateTests {
         let shrinkReversals = zip(glassHeights, glassHeights.dropFirst()).filter { $1 > $0 }.count
         #expect(shrinkReversals == 0)
     }
+
+    @Test @MainActor func panelCapsModelsCardToThreeVisibleProvidersWithInnerScroll() throws {
+        let savedLimits = Store.shared.limits
+        let savedBalances = Store.shared.balances
+        let savedUsage = Store.shared.usage
+        let savedPeriod = Store.shared.usagePeriod
+        let savedAgents = Store.shared.agentsShown
+        let savedProviders = Catalog.shared.providers
+        defer {
+            Store.shared.limits = savedLimits
+            Store.shared.balances = savedBalances
+            Store.shared.usagePeriod = savedPeriod
+            Store.shared.usage = savedUsage
+            Store.shared.agentsShown = savedAgents
+            Catalog.shared.remember(savedProviders)
+        }
+
+        Store.shared.error = nil
+        Store.shared.limits = []
+        Store.shared.balances = []
+        Store.shared.agentsShown = []
+        Store.shared.usagePeriod = .month
+
+        func measurePanelHeight(providerIDs: [String]) throws -> CGFloat {
+            Catalog.shared.remember(providerIDs.map { Provider(knownOnlyByID: $0) })
+            let providerJSON = providerIDs.map { id in
+                #"{"name": "\#(id)", "calls": 10, "errors": 0, "in": 50000, "out": 15000, "cost": {"USD": 2.5}}"#
+            }.joined(separator: ",")
+            Store.shared.usage = try JSONDecoder().decode(UsageReport.self, from: Data("""
+            {
+              "period": "30d",
+              "since": "2026-11-09T00:00:00Z",
+              "bucket": "day",
+              "totals": {"calls": \(providerIDs.count * 10), "errors": 0, "in": 100000, "out": 30000, "cache_read": 0, "reasoning": 0, "unpriced": 0, "cost": {"USD": 15.0}},
+              "models": [],
+              "providers": [\(providerJSON)],
+              "series": []
+            }
+            """.utf8))
+            let host = NSHostingView(rootView: Panel(maxCardsHeight: 680, refreshOnOpen: false).environment(Store.shared).fixedSize())
+            host.safeAreaRegions = []
+            return ceil(host.fittingSize.height)
+        }
+
+        let twoProvidersHeight = try measurePanelHeight(providerIDs: ["deepseek", "openai"])
+        let threeProvidersHeight = try measurePanelHeight(providerIDs: ["deepseek", "openai", "anthropic"])
+        let sevenProvidersHeight = try measurePanelHeight(providerIDs: ["deepseek", "openai", "anthropic", "gemini", "xai", "qwen", "siliconflow"])
+
+        #expect(threeProvidersHeight > twoProvidersHeight + 25)
+        #expect(abs(sevenProvidersHeight - threeProvidersHeight) <= 1)
+    }
 }

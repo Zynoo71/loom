@@ -194,6 +194,7 @@ struct Panel: View {
                         state: cardsState,
                         size: .detailed,
                         tracksDesktopCardFrames: false,
+                        maxVisibleVendors: 3,
                         totals: $currentTotals,
                         isDraggingAnyCard: $isDraggingAnyCard,
                         onOpenProviders: { open(.providers) },
