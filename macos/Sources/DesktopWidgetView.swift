@@ -1397,19 +1397,20 @@ struct DesktopWidgetSettingsSection: View {
 
     var body: some View {
         let _ = L10n.shared.language
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 0) {
                 enabledRow
                 Group {
                     placementRow
-                    opacityRow
                     sizeRow
+                    opacityRow
                 }
                 .opacity(config.enabled ? 1 : 0.45)
                 .disabled(!config.enabled)
             }
-            .padding(.vertical, 4)
-            .card()
+
+            RowDivider()
+                .padding(.horizontal, 2)
 
             VStack(spacing: 0) {
                 sourceRow
@@ -1420,8 +1421,6 @@ struct DesktopWidgetSettingsSection: View {
                     managedVendorsBlock
                 }
             }
-            .padding(.vertical, 4)
-            .card()
         }
         .task {
             await loadChoicesCatalog()
@@ -1440,7 +1439,7 @@ struct DesktopWidgetSettingsSection: View {
     private var placementRow: some View {
         let options: [(DesktopWidgetLevel, String)] = DesktopWidgetLevel.allCases.map { ($0, $0.label) }
         return widgetSettingRow(title: L("Placement")) {
-            Seg(
+            InlineChoiceSelector(
                 options: options,
                 value: Binding(get: { config.placement }, set: { config.placement = $0 })
             )
@@ -1468,7 +1467,7 @@ struct DesktopWidgetSettingsSection: View {
     private var sizeRow: some View {
         let options: [(DesktopWidgetSize, String)] = DesktopWidgetSize.allCases.map { ($0, $0.label) }
         return widgetSettingRow(title: L("Style")) {
-            Seg(
+            InlineChoiceSelector(
                 options: options,
                 value: Binding(get: { config.size }, set: { config.size = $0 })
             )
@@ -1478,7 +1477,7 @@ struct DesktopWidgetSettingsSection: View {
     private var sourceRow: some View {
         let options: [(DesktopWidgetSource, String)] = DesktopWidgetSource.allCases.map { ($0, $0.label) }
         return widgetSettingRow(title: L("Content")) {
-            Seg(
+            InlineChoiceSelector(
                 options: options,
                 value: Binding(get: { config.source }, set: { config.source = $0 })
             )
@@ -1564,7 +1563,7 @@ struct DesktopWidgetSettingsSection: View {
             Spacer(minLength: 10)
             control()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 2)
         .padding(.vertical, 7.5)
     }
 
@@ -1576,6 +1575,53 @@ struct DesktopWidgetSettingsSection: View {
         }
         limits = Store.shared.limits
         balances = Store.shared.balances
+    }
+}
+
+private struct InlineChoiceSelector<V: Hashable>: View {
+    let options: [(V, String)]
+    @Binding var value: V
+
+    @State private var hoveredValue: V?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var motionAllowed: Bool { Store.shared.motion && !reduceMotion }
+
+    var body: some View {
+        let inactiveOpacity = colorScheme == .dark ? 0.36 : 0.34
+        let hoverOpacity = colorScheme == .dark ? 0.68 : 0.62
+
+        HStack(spacing: 14) {
+            ForEach(options, id: \.0) { option, label in
+                let isActive = option == value
+                let isHovered = hoveredValue == option
+                let targetOpacity = isActive ? 1.0 : (isHovered ? hoverOpacity : inactiveOpacity)
+
+                Button {
+                    guard option != value else { return }
+                    value = option
+                } label: {
+                    Text(label)
+                        .font(.ui(0.885, .medium))
+                        .foregroundStyle(Ink.fg)
+                        .opacity(targetOpacity)
+                        .padding(.vertical, 3)
+                        .contentShape(.rect)
+                        .animation(motionAllowed ? .easeInOut(duration: 0.28) : nil, value: isActive)
+                        .animation(motionAllowed ? .easeOut(duration: 0.14) : nil, value: isHovered)
+                }
+                .buttonStyle(.plain)
+                .onHover { inside in
+                    if inside {
+                        hoveredValue = option
+                    } else if hoveredValue == option {
+                        hoveredValue = nil
+                    }
+                }
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -1696,7 +1742,7 @@ private struct DesktopWidgetManagedListSection: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 2)
         .padding(.vertical, 7.5)
     }
 }
