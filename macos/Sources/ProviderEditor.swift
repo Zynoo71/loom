@@ -212,7 +212,7 @@ struct ProviderEditor: FormSection {
         VStack(spacing: 0) {
             header(displayName: displayName, inEditMode: inEditMode)
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     if isReady {
                         if inEditMode {
@@ -230,7 +230,9 @@ struct ProviderEditor: FormSection {
                 .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 24)
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .hideAppKitScrollers()
             }
+            .scrollIndicators(.never)
             if inEditMode {
                 Rectangle().fill(Ink.line).frame(height: 1)
                 if let problem { SaveProblemView(problem: problem) { done(false) }.padding(.horizontal, 24).padding(.top, 12) }

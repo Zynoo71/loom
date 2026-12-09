@@ -14,7 +14,7 @@ struct ConnectView: View {
     private var catalog: Catalog { Catalog.shared }
 
     var body: some View {
-        Page(subtitle: subtitle) {
+        Page {
             if let info = catalog.info, let shownModelID = shownModel(in: info)?.id, case let pickable = pickableModels(info.models), !pickable.isEmpty {
                 ModelPicker(value: Binding(get: { shownModelID }, set: { pickedModelID = $0 }), groups: pickable,
                             placeholder: "", width: nil, size: .regular)
@@ -106,13 +106,6 @@ struct ConnectView: View {
             }
         }
         return groups
-    }
-
-    private var subtitle: String {
-        guard let info = catalog.info, let model = shownModel(in: info), info.mcpURL(for: model) != nil else {
-            return L("Point any OpenAI-compatible client at Loom")
-        }
-        return L("Add Loom to a coding agent as an MCP server")
     }
 
     private func pickableModels(_ models: [Info.Model]) -> [(Provider, [String])] {
