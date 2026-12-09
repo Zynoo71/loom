@@ -125,7 +125,7 @@ func (s *Server) usage(w http.ResponseWriter, r *http.Request) {
 		return ok && configured.OnPlan
 	}
 	report.Billing = store.GroupByBilling(report.Providers, isOnPlan)
-	if report.Direct, err = direct.Usage(r.Context(), s.options.Store, s.options.ListPrices, report.Since, report.BucketStarts(), s.isAgentHidden); err != nil {
+	if report.Direct, err = direct.UsageForPeriod(r.Context(), s.options.Store, s.options.ListPrices, report.Period, report.Since, report.BucketStarts(), s.isAgentHidden); err != nil {
 		s.options.Log.Error("failed to summarize direct usage", "err", err)
 		report.Direct = []store.Group{}
 	}

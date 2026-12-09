@@ -33,7 +33,7 @@ type DirectSum struct {
 	Totals
 }
 
-const quarterHourMillis = 15 * 60 * 1000
+const directBucketMillis = 5 * 60 * 1000
 
 func (s *Store) DirectStamps(ctx context.Context) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT path, stamp FROM direct_files`)
@@ -87,12 +87,12 @@ func (s *Store) PutDirect(ctx context.Context, logSource, path, stamp string, en
 	return tx.Commit()
 }
 
-var sumDirectByQuarterHourSQL = fmt.Sprintf(`SELECT source, model, ts / %[1]d, priced, rate, currency, SUM(calls), SUM(in_tokens), SUM(out_tokens),
+var sumDirectByBucketSQL = fmt.Sprintf(`SELECT source, model, ts / %[1]d, priced, rate, currency, SUM(calls), SUM(in_tokens), SUM(out_tokens),
 	SUM(cache_read), SUM(cache_write), SUM(cache_hour), SUM(reasoning), SUM(cost) FROM direct WHERE ts >= ?
-	GROUP BY source, model, ts / %[1]d, priced, rate, currency ORDER BY source, model`, quarterHourMillis)
+	GROUP BY source, model, ts / %[1]d, priced, rate, currency ORDER BY source, model`, directBucketMillis)
 
 func (s *Store) DirectUsage(ctx context.Context, since time.Time) ([]DirectSum, error) {
-	rows, err := s.db.QueryContext(ctx, sumDirectByQuarterHourSQL, since.UnixMilli())
+	rows, err := s.db.QueryContext(ctx, sumDirectByBucketSQL, since.UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -102,13 +102,13 @@ func (s *Store) DirectUsage(ctx context.Context, since time.Time) ([]DirectSum, 
 		var sum DirectSum
 		var currency string
 		var cost float64
-		var quarterHoursSinceEpoch int64
+		var bucketsSinceEpoch int64
 		sum.Totals = newTotals()
-		if err := rows.Scan(&sum.Source, &sum.Model, &quarterHoursSinceEpoch, &sum.Priced, &sum.PriceMultiplier, &currency, &sum.Calls, &sum.In, &sum.Out,
+		if err := rows.Scan(&sum.Source, &sum.Model, &bucketsSinceEpoch, &sum.Priced, &sum.PriceMultiplier, &currency, &sum.Calls, &sum.In, &sum.Out,
 			&sum.CacheRead, &sum.CacheWrite, &sum.HourCacheWriteTokens, &sum.Reasoning, &cost); err != nil {
 			return nil, err
 		}
-		sum.QuarterStart = time.UnixMilli(quarterHoursSinceEpoch * quarterHourMillis)
+		sum.QuarterStart = time.UnixMilli(bucketsSinceEpoch * directBucketMillis)
 		if sum.Priced {
 			sum.Cost[currency] = cost
 		}

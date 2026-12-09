@@ -71,6 +71,9 @@ func TestUsage(t *testing.T) {
 	if rep.Hours != nil {
 		t.Errorf("today has no hours by weekday: %d", len(rep.Hours))
 	}
+	if g := rep.Grid; len(g) != 7 || len(g[0]) != 24 || g[5][15].Calls != 1 || g[5][15].In != 100 || g[5][13].Calls != 1 || g[1][11].Errors != 1 {
+		t.Errorf("today grid (7x24, AM rows 0-2 / PM rows 4-6 x 24h cols): %+v", g)
+	}
 
 	rep, _ = s.Usage(ctx, Week, now)
 	if rep.Totals.Calls != 5 || len(rep.Series) != 7 || rep.Series[5].Calls != 1 {
@@ -80,6 +83,17 @@ func TestUsage(t *testing.T) {
 	if h := rep.Hours; len(h) != 7 || len(h[0]) != 24 || h[saturday][15].Calls != 1 || h[saturday][15].In != 100 || h[saturday][13].Calls != 1 ||
 		h[saturday][11].Errors != 1 || h[friday][13].Calls != 1 {
 		t.Errorf("7d by weekday and hour: %+v", h)
+	}
+	if rep.Grid != nil {
+		t.Errorf("7d reuses hours instead of duplicating grid: %+v", rep.Grid)
+	}
+
+	monthRep, _ := s.Usage(ctx, Month, now)
+	if monthRep.Grid != nil {
+		t.Errorf("30d reuses hours instead of duplicating grid: %+v", monthRep.Grid)
+	}
+	if h := monthRep.Hours; len(h) != 7 || len(h[0]) != 24 || h[saturday][15].Calls != 1 || h[saturday][13].Calls != 1 || h[friday][13].Calls != 1 {
+		t.Errorf("30d hours (7x24, weekday rows x 24h cols): %+v", h)
 	}
 }
 

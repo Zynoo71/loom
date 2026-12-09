@@ -436,7 +436,7 @@ func hoursHeatmapForReport(report store.Report) string {
 			}
 		}
 	}
-	return hoursHeatmap(report.Hours, weekdayCounts)
+	return hoursHeatmap(report.HoursWithDirect(), weekdayCounts)
 }
 
 func hoursHeatmap(hours [][]store.Totals, weekdayCounts []int) string {

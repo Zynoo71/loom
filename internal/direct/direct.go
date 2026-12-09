@@ -119,6 +119,11 @@ func stampOf(source Source, path string) string {
 // rows' rate (book may be nil).
 func Usage(ctx context.Context, usageStore *store.Store, book *listprice.Book, since time.Time, bucketStarts []time.Time,
 	isHidden func(agentName string) bool) ([]store.Group, error) {
+	return UsageForPeriod(ctx, usageStore, book, "", since, bucketStarts, isHidden)
+}
+
+func UsageForPeriod(ctx context.Context, usageStore *store.Store, book *listprice.Book, period store.Period, since time.Time,
+	bucketStarts []time.Time, isHidden func(agentName string) bool) ([]store.Group, error) {
 	sums, err := usageStore.DirectUsage(ctx, since)
 	if err != nil {
 		return nil, err
@@ -141,7 +146,7 @@ func Usage(ctx context.Context, usageStore *store.Store, book *listprice.Book, s
 		}
 		agentGroup, ok := groupByAgent[agentName]
 		if !ok {
-			agentGroup = newAgentGroup(agentName, len(bucketStarts))
+			agentGroup = newAgentGroup(agentName, len(bucketStarts), period)
 			groupByAgent[agentName], modelGroupByAgent[agentName] = agentGroup, map[string]*store.Group{}
 		}
 		agentGroup.Merge(sum.Totals)
@@ -153,6 +158,15 @@ func Usage(ctx context.Context, usageStore *store.Store, book *listprice.Book, s
 		modelGroup.Merge(sum.Totals)
 		if bucket, ok := bucketHolding(bucketStarts, sum.QuarterStart); ok {
 			agentGroup.Series[bucket].Merge(sum.Totals)
+		}
+		localAt := sum.QuarterStart.In(since.Location())
+		if agentGroup.Hours != nil && !localAt.Before(since) {
+			agentGroup.Hours[store.MondayFirstWeekday(localAt.Weekday())][localAt.Hour()].Merge(sum.Totals)
+		}
+		if agentGroup.Grid != nil {
+			if row, col, ok := store.GridCell(period, since, localAt); ok {
+				agentGroup.Grid[row][col].Merge(sum.Totals)
+			}
 		}
 	}
 	groups := []store.Group{}
@@ -189,8 +203,17 @@ func listCost(price provider.Price, sum store.DirectSum) float64 {
 	return price.Cost(sum.In, sum.Out, sum.CacheRead, fiveMinuteCacheWrites) + hourCacheWriteCost(price, sum.HourCacheWriteTokens)
 }
 
-func newAgentGroup(agentName string, bucketCount int) *store.Group {
-	group := &store.Group{Name: agentName, Agent: agentName, Totals: emptyTotals(), Series: make([]store.Totals, bucketCount)}
+func newAgentGroup(agentName string, bucketCount int, period store.Period) *store.Group {
+	group := &store.Group{
+		Name:   agentName,
+		Agent:  agentName,
+		Totals: emptyTotals(),
+		Series: make([]store.Totals, bucketCount),
+		Grid:   store.EmptyGrid(period),
+	}
+	if period == store.Week || period == store.Month {
+		group.Hours = store.EmptyHoursByWeekday()
+	}
 	for i := range group.Series {
 		group.Series[i] = emptyTotals()
 	}
