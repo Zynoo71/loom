@@ -1124,4 +1124,18 @@ extension SharedAppStateTests {
         #expect(threeProvidersHeight > twoProvidersHeight + 25)
         #expect(abs(sevenProvidersHeight - threeProvidersHeight) <= 1)
     }
+
+    @Test @MainActor func windowLineKeepsUrgentCountdownVisibleAndHidesNormalResetOffHover() {
+        let now = Date(timeIntervalSince1970: 1_796_742_000)
+        let urgentWindow = LimitWindow(minutes: 10080, monthly: false, used: 75, resets_at: now.addingTimeInterval(3 * 86_400).ISO8601Format(), group: "Gemini")
+        let urgentStatus = WindowLine.statusText(window: urgentWindow, now: now)
+        #expect(urgentStatus.urgent && !urgentStatus.text.isEmpty)
+        #expect(WindowLine.showsStatusText(isHovering: false, status: urgentStatus))
+
+        let normalWindow = LimitWindow(minutes: 10080, monthly: false, used: 20, resets_at: now.addingTimeInterval(3 * 86_400).ISO8601Format(), group: "Gemini")
+        let normalStatus = WindowLine.statusText(window: normalWindow, now: now)
+        #expect(!normalStatus.urgent && !normalStatus.text.isEmpty)
+        #expect(WindowLine.showsStatusText(isHovering: true, status: normalStatus))
+        #expect(!WindowLine.showsStatusText(isHovering: false, status: normalStatus))
+    }
 }

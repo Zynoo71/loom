@@ -726,13 +726,17 @@ struct WindowLine: View {
         return (L("Resets in \(left)"), false)
     }
 
+    static func showsStatusText(isHovering: Bool, status: (text: String, urgent: Bool)) -> Bool {
+        (isHovering || status.urgent) && !status.text.isEmpty
+    }
+
     var body: some View {
         let resetsAt = parseTime(window.resets_at)
         let hasStartedOver = resetsAt.map { $0 <= .now } ?? false
         let used = hasStartedOver ? 0 : min(100, max(0, window.used))
         let pace = hasStartedOver ? nil : Pace(window)
         let status = Self.statusText(window: window)
-        let showsResetCountdown = (isHoveringRow || status.urgent) && !status.text.isEmpty
+        let showsResetCountdown = Self.showsStatusText(isHovering: isHoveringRow, status: status)
 
         HStack(spacing: 8) {
             Text(windowName(window))
@@ -741,6 +745,7 @@ struct WindowLine: View {
                 .lineLimit(1)
                 .frame(width: Self.nameColumnWidthPoints, alignment: .leading)
             UsageGauge(usedPercent: used, evenPacePercent: pace?.expected)
+                .frame(minWidth: 56)
                 .padding(.vertical, 5)
                 .help(help(resetsAt: resetsAt, pace))
             Text(used > 0 && used < 0.5 ? "<1%" : "\(Int(used.rounded()))%")
@@ -754,7 +759,8 @@ struct WindowLine: View {
                     .font(.caption)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(0.85)
+                    .layoutPriority(1)
                     .foregroundStyle(status.urgent ? Ink.warn : .secondary)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
