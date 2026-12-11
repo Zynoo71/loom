@@ -728,15 +728,21 @@ struct TextBox: NSViewRepresentable {
     let text: NSAttributedString
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
-        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        let view = NSTextView(usingTextLayoutManager: false) // TextKit 2 leaves out the rules NSTextBlock draws between turns
+        view.autoresizingMask = [.width]
+        view.isVerticallyResizable = true
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = true
         view.isEditable = false
         view.isSelectable = true
         view.drawsBackground = false
         view.textContainerInset = NSSize(width: 12, height: 11)
         view.textContainer?.lineFragmentPadding = 0
         view.textStorage?.setAttributedString(text)
+        scroll.documentView = view
         return scroll
     }
 

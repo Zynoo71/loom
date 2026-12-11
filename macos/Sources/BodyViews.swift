@@ -132,15 +132,37 @@ enum BodyText {
         let facts = [preview.toolCount > 0 ? L("Tools: \(preview.toolCount)") : nil, preview.finish.map { L("Finish: \($0)") }].compactMap { $0 }
         if !facts.isEmpty { text.append(line(facts.joined(separator: "  ·  "), font: labelFont, color: Ink.muted)) }
         for turn in preview.turns {
-            text.append(line(turn.role.uppercased(), font: labelFont, color: Ink.muted, kern: 1.2, spaceBefore: text.length == 0 ? 0 : 14))
-            for (index, part) in turn.parts.enumerated() { text.append(self.text(of: part, spaceBefore: index == 0 ? 2 : 8)) }
+            let turnText = NSMutableAttributedString(attributedString: line(turn.role.uppercased(), font: labelFont, color: Ink.muted, kern: 1.2))
+            for (index, part) in turn.parts.enumerated() { turnText.append(self.text(of: part, spaceBefore: index == 0 ? 2 : 8)) }
+            text.append(text.length == 0 ? turnText : ruledAbove(turnText))
         }
         return text
     }
 
+    private static func ruledAbove(_ turnText: NSMutableAttributedString) -> NSAttributedString {
+        let rule = NSTextBlock()
+        rule.setValue(100, type: .percentageValueType, for: .width)
+        rule.setWidth(12, type: .absoluteValueType, for: .margin, edge: .minY)
+        rule.setWidth(1, type: .absoluteValueType, for: .border, edge: .minY)
+        rule.setBorderColor(NSColor(Ink.line), for: .minY)
+        rule.setWidth(11, type: .absoluteValueType, for: .padding, edge: .minY)
+        let whole = NSRange(location: 0, length: turnText.length)
+        turnText.enumerateAttribute(.paragraphStyle, in: whole) { style, range, _ in
+            guard let paragraph = (style as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+            paragraph.textBlocks = [rule]
+            turnText.addAttribute(.paragraphStyle, value: paragraph, range: range)
+        }
+        return turnText
+    }
+
     private static func text(of part: BodyPreview.Part, spaceBefore: CGFloat) -> NSAttributedString {
         switch part {
-        case .text(let prose): line(prose, font: proseFont, color: Ink.fg, spaceBefore: spaceBefore)
+        case .text(let prose):
+            if let json = jsonText(prose) {
+                line(json.text, font: codeFont, color: Ink.fgSecondary, spaceBefore: spaceBefore)
+            } else {
+                line(prose, font: proseFont, color: Ink.fg, spaceBefore: spaceBefore)
+            }
         case .reasoning(let thought): line(thought, font: proseFont, color: Ink.faint, indent: 10, spaceBefore: spaceBefore)
         case .toolCall(let name, let arguments):
             [line("→ " + name, font: codeFont, color: Ink.data, spaceBefore: spaceBefore),
@@ -148,6 +170,12 @@ enum BodyText {
         case .toolResult(let result): line(result, font: codeFont, color: Ink.fgSecondary, spaceBefore: spaceBefore)
         case .placeholder(let kind): line("[\(kind)]", font: codeFont, color: Ink.faint, spaceBefore: spaceBefore)
         }
+    }
+
+    private static func jsonText(_ prose: String) -> JSON? {
+        let trimmed = prose.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{") || trimmed.hasPrefix("[") else { return nil }
+        return try? JSON(parsing: trimmed)
     }
 
     private static func line(_ string: String, font: NSFont, color: Color, kern: CGFloat = 0, indent: CGFloat = 0,
