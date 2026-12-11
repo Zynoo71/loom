@@ -218,6 +218,9 @@ struct CallRow: View {
 struct CallDetail: View {
     let id: Int
     @State private var call: Call?
+    @State private var bodies: CallBodies?
+    @State private var bodyMode = BodyMode.preview
+    @State private var isShowingBodies = false
     @State private var error: String?
     private var catalog: Catalog { Catalog.shared }
 
@@ -238,7 +241,16 @@ struct CallDetail: View {
             .padding(16)
         }
         .task {
-            do { call = try await API.get("/calls/\(id)", as: Call.self) } catch { self.error = error.localizedDescription }
+            do {
+                let loaded = try await API.get("/calls/\(id)", as: Call.self)
+                call = loaded
+                bodies = CallBodies(loaded)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+        .sheet(isPresented: $isShowingBodies) {
+            if let call, let bodies { BodySheet(title: call.model, bodies: bodies, mode: $bodyMode) }
         }
     }
 
@@ -280,9 +292,15 @@ struct CallDetail: View {
                 .padding(.horizontal, 16).padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
-        } else {
-            BodyBlock(title: L("Request body"), raw: call.req_body)
-            BodyBlock(title: L("Response body"), raw: call.resp_body)
+        } else if let bodies {
+            BodyBlock(recorded: bodies.request, mode: bodies.shownMode(bodyMode)) {
+                BodyModePicker(bodies: bodies, mode: $bodyMode)
+                Button { isShowingBodies = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 12, weight: .medium)).frame(width: 15, height: 15)
+                }
+                .buttonStyle(.borderless).help(L("Open larger"))
+            }
+            BodyBlock(recorded: bodies.response, mode: bodies.shownMode(bodyMode))
         }
     }
 
