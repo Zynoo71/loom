@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -47,9 +49,12 @@ jobs:
         env:
           REPO: ${{ github.repository }}
           PUBLISH: "0"
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
+            NOTES="$(gh release view "$GITHUB_REF_NAME" --json body -q .body 2>/dev/null || true)"
+            export NOTES
           else
             VERSION="${{ inputs.version || '0.0.0-ci' }}"
           fi
@@ -76,5 +81,5 @@ jobs:
           else
             gh release create "$TAG" bin/release/* \
               --title "Loom ${TAG}" \
-              --generate-notes
+              --notes-file bin/release-notes.md
           fi

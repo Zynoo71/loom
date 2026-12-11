@@ -20,7 +20,12 @@ DMG_NAME="Loom-${VERSION}.dmg"
 ZIP_PATH="${OUT_DIR}/${ZIP_NAME}"
 DMG_PATH="${OUT_DIR}/${DMG_NAME}"
 
+if [ -z "$NOTES" ]; then
+    NOTES="$(sh scripts/release-notes.sh "$TAG")"
+fi
+
 make dmg VERSION="$VERSION"
+printf '%s\n' "$NOTES" > bin/release-notes.md
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
@@ -47,8 +52,13 @@ manifest = {
     "sha256": sha256,
     "release_url": release_url,
 }
-if notes.strip():
-    manifest["notes"] = notes.strip()
+entries = [
+    line.removeprefix("- ").strip()
+    for line in notes.splitlines()
+    if line.strip() and not line.startswith(("#", "**Full Changelog"))
+]
+if entries:
+    manifest["notes"] = "\n".join(entries)
 with open(out_path, "w", encoding="utf-8") as handle:
     json.dump(manifest, handle, indent=2, ensure_ascii=False)
     handle.write("\n")
@@ -66,11 +76,6 @@ if [ "$PUBLISH" = "1" ]; then
         git tag -a "$TAG" -m "Release ${TAG}"
     fi
     git push origin "$TAG"
-    if [ -n "$NOTES" ]; then
-        gh release create "$TAG" "$ZIP_PATH" "$DMG_PATH" "${OUT_DIR}/SHA256SUMS.txt" "${OUT_DIR}/latest.json" \
-            --repo "$REPO" --title "Loom ${TAG}" --notes "$NOTES"
-    else
-        gh release create "$TAG" "$ZIP_PATH" "$DMG_PATH" "${OUT_DIR}/SHA256SUMS.txt" "${OUT_DIR}/latest.json" \
-            --repo "$REPO" --title "Loom ${TAG}" --generate-notes
-    fi
+    gh release create "$TAG" "$ZIP_PATH" "$DMG_PATH" "${OUT_DIR}/SHA256SUMS.txt" "${OUT_DIR}/latest.json" \
+        --repo "$REPO" --title "Loom ${TAG}" --notes-file bin/release-notes.md
 fi
