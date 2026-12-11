@@ -242,6 +242,11 @@ enum GeistFont {
         return Font(font)
     }
 
+    static func nsUI(size: CGFloat, weight: Font.Weight = .regular) -> NSFont {
+        let fontNames = pair(for: weight, size: size)
+        return cachedFont(latin: fontNames.latin, cjk: fontNames.cjk, size: size, tabular: true) ?? .systemFont(ofSize: size)
+    }
+
     static func nsMono(size: CGFloat) -> NSFont {
         cachedFont(latin: "GeistMono-Regular", cjk: "PingFangSC-Regular", size: size, tabular: true)
             ?? .monospacedSystemFont(ofSize: size, weight: .regular)

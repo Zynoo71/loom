@@ -1,0 +1,6 @@
+data: {"choices":[{"delta":{"role":"assistant","tool_calls":[{"extra_content":{"google":{"thought_signature":"EqADCp0DAVjVB3usTQzAm0AMJhezxfUhykDmo27sRxG0oUe6ceMGMdLCbylL4hgT++hUFiwxjZq3nEjWW+/PCDdMcBWgshc/SwloOPaF+y4N2GuK+CiCa5yYsYZuEf1xrHg3e+QkYlAS1tpCK/Y77K6g/ktk6mHaTSTTEDjClQpdLcxlWJil8k/njFeaWztCo5NFG+pd5+SFI6vPoAJIcDywxwyqnfgnjJgTG/mUTWwoegRRnBz15JHnoMTfj6iG9vH4fyd9ZLZg9h52myAvoRrq9DUAXEFjQZwBUxSa8sZf8U6Jl0L1vbJfJ8BC+1C07zVwSiK1eUitIE+uHq9yAg2bRCBLXnDu9DnCwJhAXOza2CVXP1z+dpbvmeMoRn84MGnJxL23SDV4o3VaxjRK4lDGhrylHy2LeuCLorhGK4lwqT14sXr3UOC3FnBqV9d5y9kmDVosPklNH9sDFSxAHSq6F5r6K6CwLA3ValJ8snJunnZQNI4mG8aLqQ9n9ssCYTmopcf7O3rs0keiY+HWm/9Gy/PhXZcTtIGJg4kx9+uWkJ8="}},"function":{"arguments":"{\"city\":\"Tokyo\"}","name":"get_weather"},"id":"call_1683049551888271950","type":"function"}]},"index":0}],"created":1796956625,"id":"0GEba4z0EoqH0PEPhN6v-A0","model":"gemini-flash-latest","object":"chat.completion.chunk","usage":{"completion_tokens":16,"prompt_tokens":126,"total_tokens":193}}
+
+data: {"choices":[{"delta":{"role":"assistant"},"finish_reason":"stop","index":0}],"created":1796956625,"id":"0GEba4z0EoqH0PEPhN6v-A0","model":"gemini-flash-latest","object":"chat.completion.chunk","usage":{"completion_tokens":16,"prompt_tokens":126,"total_tokens":193}}
+
+data: [DONE]
+

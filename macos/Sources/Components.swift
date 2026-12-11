@@ -725,48 +725,30 @@ struct CardHead<Trailing: View>: View {
 }
 
 struct TextBox: NSViewRepresentable {
-    let text: String
+    let text: NSAttributedString
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        scroll.hasHorizontalScroller = true
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
-        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        let view = NSTextView(usingTextLayoutManager: false) // TextKit 2 leaves out the rules NSTextBlock draws between turns
+        view.autoresizingMask = [.width]
+        view.isVerticallyResizable = true
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = true
         view.isEditable = false
         view.isSelectable = true
         view.drawsBackground = false
-        view.font = GeistFont.nsMono(size: Type.rem(0.846))
-        view.textColor = .labelColor
         view.textContainerInset = NSSize(width: 12, height: 11)
         view.textContainer?.lineFragmentPadding = 0
-        view.isHorizontallyResizable = true
-        view.textContainer?.widthTracksTextView = false
-        view.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        view.string = text
+        view.textStorage?.setAttributedString(text)
+        scroll.documentView = view
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let view = scroll.documentView as? NSTextView else { return }
-        if view.string != text { view.string = text }
-    }
-}
-
-struct BodyBlock: View {
-    let title: String
-    let raw: String?
-
-    var body: some View {
-        HStack(alignment: .bottom) {
-            SectionTitle(text: title)
-            Spacer()
-            CopyButton { raw ?? "" }.disabled((raw ?? "").isEmpty).padding(.vertical, -6) // no taller than the title
-        }
-        TextBox(text: pretty(raw))
-            .frame(height: 260)
-            .bg(Ink.well, in: .rect(cornerRadius: 9))
-            .clipShape(.rect(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Ink.line, lineWidth: 1))
+        guard let view = scroll.documentView as? NSTextView, view.textStorage?.isEqual(to: text) == false else { return }
+        view.textStorage?.setAttributedString(text)
     }
 }
 

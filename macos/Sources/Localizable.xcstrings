@@ -1269,7 +1269,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请求与响应原文"
+            "value" : "请求与响应"
           }
         }
       }
@@ -1808,6 +1808,26 @@
         }
       }
     },
+    "Cut at 256 KiB" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在 256 KiB 处截断"
+          }
+        }
+      }
+    },
+    "Cut at 256 KiB, shown as recorded" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在 256 KiB 处截断，显示原文"
+          }
+        }
+      }
+    },
     "Dark" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2236,6 +2256,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索提供方…"
+          }
+        }
+      }
+    },
+    "Finish: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束：%@"
           }
         }
       }
@@ -2989,6 +3019,16 @@
         }
       }
     },
+    "No preview, shown as recorded" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法预览，显示原文"
+          }
+        }
+      }
+    },
     "No provider" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3237,6 +3277,16 @@
         }
       }
     },
+    "Open larger" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大查看"
+          }
+        }
+      }
+    },
     "Open Loom" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3422,6 +3472,16 @@
         }
       }
     },
+    "Preview" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览"
+          }
+        }
+      }
+    },
     "Price" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3489,6 +3549,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同时显示完整配额分组进度与花费，或仅显示其中一项。"
+          }
+        }
+      }
+    },
+    "Raw" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文"
           }
         }
       }
@@ -4107,6 +4177,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "成功率"
+          }
+        }
+      }
+    },
+    "Tools: %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具：%lld"
           }
         }
       }

@@ -1,0 +1,9 @@
+data: {"choices":[{"delta":{"content":"请帮","role":"assistant"},"index":0}],"created":1796955845,"id":"xF4ba_yDMJDRjdoP8u276AM","model":"gemini-flash-lite-latest","object":"chat.completion.chunk","usage":{"completion_tokens":2,"prompt_tokens":1323,"total_tokens":1325}}
+
+data: {"choices":[{"delta":{"content":"我列出这个代码库的核心目录结构。","role":"assistant"},"index":0}],"created":1796955845,"id":"xF4ba_yDMJDRjdoP8u276AM","model":"gemini-flash-lite-latest","object":"chat.completion.chunk","usage":{"completion_tokens":12,"prompt_tokens":1323,"total_tokens":1335}}
+
+data: {"choices":[{"delta":{"extra_content":{"google":{"thought_signature":"EqQBCqEBAVjVB3tgh6sSDRdOlazcwx0hBF9WpG4A1VtQehSAZ8YAOunLN+E0FWsYOcxkdRW2Jl4zqMAL/UojmG8A1/c0YiSJJZo5dVq9uF/fsFRMApSSG4SHNSr3tsfBExmQqd6c3EFHhx6Liy7IWVym3O9+3a3zjk5B4fNbAJH/XeWEbNwMdXIL95jeqeDZM8E7J4ZOBa05nM1LdmDYCCO49daSnqs="}},"role":"assistant"},"finish_reason":"stop","index":0}],"created":1796955845,"id":"xF4ba_yDMJDRjdoP8u276AM","model":"gemini-flash-lite-latest","object":"chat.completion.chunk","usage":{"completion_tokens":12,"prompt_tokens":1323,"total_tokens":1335}}
+
+data: [DONE]
+
+

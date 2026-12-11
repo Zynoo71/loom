@@ -1,0 +1,1 @@
+{"type":"error","error":{"type":"invalid_request_error","message":"The `content[].thinking` in the thinking mode must be passed back to the API. (request_id: 4d448e84-dde6-40d7-b0ff-a367590106fa)"}}

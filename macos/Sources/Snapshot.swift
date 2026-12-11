@@ -6,9 +6,9 @@ import SwiftUI
 /// shown (system materials draw flat).
 @MainActor enum Snapshot {
     /// The names of the sheets it can draw on their own:
-    /// editor-new=<preset> is a new provider from any preset ("" for one of your own), editor=<id> a provider saved,
-    /// being edited, overview=<id> the same as it opens, read only,
-    /// delete=<id> what deleting it asks, models=<id> its Models card with the model list fetched;
+    /// editor-new=<preset> is a new provider from any preset ("" for one of your own), editor=<id> a provider saved, being
+    /// edited, overview=<id> the same as it opens, read only, delete=<id> what deleting it asks, models=<id> its Models
+    /// card with the model list fetched; call=<id> a call's detail, bodies=<id> its bodies opened larger;
     /// agent=<name> an agent's row as if pointed at Loom's first model, its aliases at the next ones (drawn only:
     /// nothing is applied).
     static func sheet(_ name: String) async -> AnyView? {
@@ -22,6 +22,10 @@ import SwiftUI
                                         direct: agent.direct, loom: true, model: firstModel, alias_slots: agent.alias_slots, aliases: aliases,
                                         own: agent.own, can_restore: true, lists: agent.lists, listed: agent.listed)
                 return AnyView(AgentTableRow(agent: agentOnLoom, groups: groups) { _ in }.padding(20))
+            }
+            if kind == "call", let id = Int(target) { return AnyView(CallDetail(id: id).frame(width: 400, height: 1100)) }
+            if kind == "bodies", let id = Int(target), let call = try? await API.get("/calls/\(id)", as: Call.self) {
+                return AnyView(BodySheet(title: call.model, bodies: CallBodies(call), mode: .constant(.preview)))
             }
             guard let config = try? await ConfigState.load() else { return nil }
             if kind == "models", let provider = config.providers.first(where: { $0.id == target }) {
