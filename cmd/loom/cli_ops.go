@@ -20,6 +20,7 @@ import (
 	"github.com/Zynoo71/loom/internal/client"
 	"github.com/Zynoo71/loom/internal/config"
 	"github.com/Zynoo71/loom/internal/provider"
+	"github.com/Zynoo71/loom/internal/store"
 	_ "github.com/Zynoo71/loom/internal/vendors"
 )
 
@@ -347,6 +348,9 @@ func (x *cli) collectDoctorChecks(ctx context.Context, hasAddrOverride bool) []d
 		if providerCheck, ok := x.checkGatewayProviders(ctx); ok {
 			checks = append(checks, providerCheck)
 		}
+		if pricingCheck, ok := x.checkPricing(ctx); ok {
+			checks = append(checks, pricingCheck)
+		}
 		if loadedConfig != nil && len(loadedConfig.Warnings) > 0 {
 			checks = append(checks, doctorCheck{Name: "warnings", Status: "warn", Detail: strings.Join(loadedConfig.Warnings, "; ")})
 		}
@@ -426,6 +430,35 @@ func (x *cli) checkGatewayProviders(ctx context.Context) (doctorCheck, bool) {
 		return doctorCheck{Name: "providers", Status: "warn", Detail: strings.Join(issues, ", ")}, true
 	}
 	return doctorCheck{Name: "providers", Status: "ok", Detail: fmt.Sprintf("%d provider(s) healthy", len(providers))}, true
+}
+
+func (x *cli) checkPricing(ctx context.Context) (doctorCheck, bool) {
+	report, err := x.loom.UsageContext(ctx, "30d")
+	if err != nil {
+		return doctorCheck{}, false
+	}
+	return unpricedDirectCheck(report)
+}
+
+func unpricedDirectCheck(report store.Report) (doctorCheck, bool) {
+	var unpriced []string
+	totalUnpriced := 0
+	for _, group := range report.Direct {
+		for _, model := range group.Models {
+			if model.Unpriced > 0 {
+				totalUnpriced += model.Unpriced
+				unpriced = append(unpriced, fmt.Sprintf("%s/%s (%d)", group.Agent, model.Name, model.Unpriced))
+			}
+		}
+	}
+	if totalUnpriced == 0 {
+		return doctorCheck{}, false
+	}
+	return doctorCheck{
+		Name:   "pricing",
+		Status: "warn",
+		Detail: fmt.Sprintf("%d unpriced direct calls in 30d: %s", totalUnpriced, strings.Join(unpriced, ", ")),
+	}, true
 }
 
 func (x *cli) checkDatabase(ctx context.Context, isGatewayRunning bool) doctorCheck {

@@ -189,17 +189,21 @@ func UsageForPeriod(ctx context.Context, usageStore *store.Store, book *listpric
 // under it, with that model's other calls; with no such model in the price book (or no book yet), it goes by the
 // codename, and so without a price.
 func modelSoldAs(source Source, book *listprice.Book, loggedModel string) string {
-	if source.Codename == nil {
+	if source.Codename != nil {
+		if codename, isCodename := source.Codename(loggedModel); isCodename {
+			if model, _, ok := book.ModelByCodename(codename); ok {
+				return model
+			}
+			return codename
+		}
+	}
+	if _, ok := book.PriceInCatalog(source.Catalog, loggedModel); ok {
 		return loggedModel
 	}
-	codename, isCodename := source.Codename(loggedModel)
-	if !isCodename {
-		return loggedModel
-	}
-	if model, _, ok := book.ModelByCodename(codename); ok {
+	if model, _, ok := book.ModelWithElidedVersion(source.Catalog, loggedModel); ok {
 		return model
 	}
-	return codename
+	return loggedModel
 }
 
 func listCost(price provider.Price, sum store.DirectSum) float64 {

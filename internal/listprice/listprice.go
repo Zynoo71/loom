@@ -177,6 +177,63 @@ func (b *Book) ModelByCodename(codename string) (string, provider.Price, bool) {
 	return codenamedModel, price, ok
 }
 
+func (b *Book) ModelWithElidedVersion(catalog, model string) (string, provider.Price, bool) {
+	model = strings.ToLower(strings.TrimSpace(model))
+	if b == nil || model == "" {
+		return "", provider.Price{}, false
+	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	catalogs := makerCatalogs
+	if catalog != "" {
+		catalogs = []string{catalog}
+	}
+	matched := ""
+	for _, cat := range catalogs {
+		for candidate := range b.prices[cat] {
+			if !IsVersionedFormOf(candidate, model) {
+				continue
+			}
+			if matched != "" && matched != candidate {
+				return "", provider.Price{}, false
+			}
+			matched = candidate
+		}
+	}
+	if matched == "" {
+		return "", provider.Price{}, false
+	}
+	price, ok := find(b.prices, lookup{catalog: catalog}, matched)
+	return matched, price, ok
+}
+
+func IsVersionedFormOf(candidate, versionless string) bool {
+	prefix, suffix, ok := strings.Cut(versionless, "-")
+	if !ok || prefix == "" || suffix == "" {
+		return false
+	}
+	rest, ok := strings.CutPrefix(candidate, prefix+"-")
+	if !ok {
+		return false
+	}
+	middle, ok := strings.CutSuffix(rest, "-"+suffix)
+	return ok && isVersionSegment(middle)
+}
+
+func isVersionSegment(s string) bool {
+	s = strings.TrimPrefix(s, "v")
+	if s == "" || s[0] < '0' || s[0] > '9' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && c != '.' && c != '-' {
+			return false
+		}
+	}
+	return s[len(s)-1] >= '0' && s[len(s)-1] <= '9'
+}
+
 // lookup says where a model is looked for first: its vendor's catalog ("" for a vendor with none), under the name
 // the catalog knows it by.
 type lookup struct {

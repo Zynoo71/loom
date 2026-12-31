@@ -200,3 +200,21 @@ func TestModelByCodenameIsTheOneMakersModelEndingInTheCodename(t *testing.T) {
 		t.Error("no book, yet a model")
 	}
 }
+
+func TestModelWithElidedVersionResolvesUniqueVersionedModel(t *testing.T) {
+	b, _ := bookAndCatalog(t)
+	if model, price, ok := b.ModelWithElidedVersion("", "gemini-carbon"); !ok || model != "gemini-4-carbon" || price.In != 2 || price.Out != 10 {
+		t.Errorf("gemini-carbon: %q %+v %v", model, price, ok)
+	}
+	if model, price, ok := b.ModelWithElidedVersion("openai", "gpt-sol"); !ok || model != "gpt-5.6-sol" || price.In != 4 {
+		t.Errorf("gpt-sol: %q %+v %v", model, price, ok)
+	}
+	for _, name := range []string{"gemini-argon", "gemini-preview", "gemini-4-carbon", "unheard-of", ""} {
+		if model, _, ok := b.ModelWithElidedVersion("", name); ok {
+			t.Errorf("%q: %q, want none", name, model)
+		}
+	}
+	if _, _, ok := (*Book)(nil).ModelWithElidedVersion("", "gemini-carbon"); ok {
+		t.Error("no book, yet a model")
+	}
+}

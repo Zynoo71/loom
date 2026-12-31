@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Zynoo71/loom/internal/listprice"
 	"github.com/Zynoo71/loom/internal/provider"
 	"github.com/Zynoo71/loom/internal/store"
 	_ "modernc.org/sqlite"
@@ -19,7 +20,7 @@ import (
 
 // antigravityReadRevision changes with what readAntigravity makes of a log, so that the logs read before are read
 // again (Source.ParserVersion).
-const antigravityReadRevision = "3"
+const antigravityReadRevision = "4"
 
 // The Antigravity CLI keeps each conversation in a SQLite database, its steps.metadata and gen_metadata.data rows
 // protocol buffers with no published schema. The field numbers are the ones ccusage reads (its GeneratorMetadata);
@@ -182,10 +183,15 @@ func modelOf(chat pbMessage) string {
 	if isRoleThenCodename {
 		return codenamePrefix + strings.ReplaceAll(parenthesized, " ", "-")
 	}
+	rawModel := strings.TrimSuffix(withoutEffortSuffix(chat.text(chatModelNameField)), "-tiered")
 	if shownName != "" {
-		return strings.ReplaceAll(strings.ToLower(shownName), " ", "-")
+		shownModel := strings.ReplaceAll(strings.ToLower(shownName), " ", "-")
+		if listprice.IsVersionedFormOf(rawModel, shownModel) {
+			return rawModel
+		}
+		return shownModel
 	}
-	return strings.TrimSuffix(withoutEffortSuffix(chat.text(chatModelNameField)), "-tiered")
+	return rawModel
 }
 
 // codenamePrefix marks a model read by its codename alone: a model's own name has no colon.

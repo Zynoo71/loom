@@ -656,6 +656,15 @@ func TestCLIConnectEnvRunAskConfigDoctorWatchAndCompletion(t *testing.T) {
 	if code, out := rig.run("doctor"); code != 0 || !strings.Contains(out, "gateway") || !strings.Contains(out, "database") {
 		t.Errorf("doctor = (%d, %q), want gateway and database", code, out)
 	}
+	if _, ok := unpricedDirectCheck(store.Report{}); ok {
+		t.Error("empty report should produce no pricing warning")
+	}
+	if check, ok := unpricedDirectCheck(store.Report{Direct: []store.Group{{
+		Agent:  "antigravity",
+		Models: []store.Group{{Name: "gemini-mystery", Totals: store.Totals{Unpriced: 12}}},
+	}}}); !ok || check.Status != "warn" || !strings.Contains(check.Detail, "antigravity/gemini-mystery (12)") {
+		t.Errorf("unpricedDirectCheck = (%+v, %v), want warn with model", check, ok)
+	}
 
 	if code, out := rig.run("watch", "--json"); code != exitUsage {
 		t.Errorf("watch --json = (%d, %q), want %d", code, out, exitUsage)

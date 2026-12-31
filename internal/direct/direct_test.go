@@ -160,6 +160,9 @@ func TestAntigravity(t *testing.T) {
 	worker := generation(usage("bot-5", 30, 3, 0, 0, 3), "gemini-flash-worker-agy", shown("Gemini 4 Hydrogen (Orchestrator)"))
 	orchestrator := generation(usage("bot-6", 1000000, 100000, 2000000, 0, 100000), "gemini-pro-orchestrator", shown("Orchestrator (Carbon)"))
 	carbon := generation(usage("bot-7", 1000000, 0, 0, 0, 0), "gemini-4-carbon", shown("Gemini 4 Carbon (Medium)"))
+	versionedRaw := generation(usage("bot-8", 1000000, 0, 0, 0, 0), "gemini-4-carbon", shown("Gemini Carbon (Medium)"))
+	versionlessOnly := generation(usage("bot-9", 1000000, 0, 0, 0, 0), "", shown("Gemini Carbon (High)"))
+	helium := generation(usage("bot-10", 1000000, 0, 0, 0, 0), "gemini-helium", shown("Gemini Helium (High)"))
 	step := bytesField(stepStartedAtField, slices.Concat(varintField(timestampSecondsField, 1791949564), varintField(timestampNanosecondField, 270197000)))
 	for _, createTable := range []string{
 		`CREATE TABLE steps (idx integer PRIMARY KEY, metadata blob)`,
@@ -172,7 +175,7 @@ func TestAntigravity(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO steps VALUES (3, ?)`, step); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO gen_metadata VALUES (0, ?), (1, ?), (2, ?), (3, ?), (4, ?), (5, ?)`, retried, variant, tiered, worker, orchestrator, carbon); err != nil {
+	if _, err := db.Exec(`INSERT INTO gen_metadata VALUES (0, ?), (1, ?), (2, ?), (3, ?), (4, ?), (5, ?), (6, ?), (7, ?), (8, ?)`, retried, variant, tiered, worker, orchestrator, carbon, versionedRaw, versionlessOnly, helium); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -181,11 +184,12 @@ func TestAntigravity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 7 || rows[0].Key != "conv1:bot-2" || rows[0].Model != "gemini-4-argon" ||
+	if len(rows) != 10 || rows[0].Key != "conv1:bot-2" || rows[0].Model != "gemini-4-argon" ||
 		rows[0].Usage != (store.Usage{In: 2772, Out: 156, CacheRead: 34299, Reasoning: 28}) ||
 		!rows[0].Time.Equal(time.Unix(1791949564, 270197000)) || rows[1].Usage.In != 100 ||
 		rows[2].Model != "gemini-4-argon" || rows[3].Model != "gemini-3.8-flash" ||
-		rows[4].Model != "gemini-4-hydrogen" || rows[5].Model != "codename:carbon" || rows[6].Model != "gemini-4-carbon" {
+		rows[4].Model != "gemini-4-hydrogen" || rows[5].Model != "codename:carbon" || rows[6].Model != "gemini-4-carbon" ||
+		rows[7].Model != "gemini-4-carbon" || rows[8].Model != "gemini-carbon" || rows[9].Model != "gemini-helium" {
 		t.Errorf("rows: %+v", rows)
 	}
 
@@ -205,21 +209,25 @@ func TestAntigravity(t *testing.T) {
 		}
 		return groups
 	}
-	if groups := groupByModel(nil); groups["carbon"].Calls != 1 || groups["carbon"].Unpriced != 1 || groups["gemini-4-carbon"].Calls != 1 {
-		t.Errorf("without a price book the orchestrator goes by its codename, unpriced: %+v", groups)
+	if groups := groupByModel(nil); groups["carbon"].Calls != 1 || groups["carbon"].Unpriced != 1 ||
+		groups["gemini-carbon"].Calls != 1 || groups["gemini-carbon"].Unpriced != 1 || groups["gemini-4-carbon"].Calls != 2 {
+		t.Errorf("without a price book the orchestrator goes by its codename and versionless names stay unpriced: %+v", groups)
 	}
 	prices := `{"fetched":"2026-11-18T00:00:00Z","vendors":{"google":{
 		"gemini-4-carbon":{"unit":"mtok","in":2,"out":10,"cache_read":0.1,"currency":"USD"},
-		"gemini-4-hydrogen":{"unit":"mtok","in":1.5,"out":7.5,"cache_read":0.075,"currency":"USD"}}}}`
+		"gemini-4-hydrogen":{"unit":"mtok","in":1.5,"out":7.5,"cache_read":0.075,"currency":"USD"},
+		"gemini-helium":{"unit":"mtok","in":1.5,"out":7.5,"currency":"USD"}}}}`
 	if err := os.WriteFile(filepath.Join(dir, "list-prices.json"), []byte(prices), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	groups := groupByModel(listprice.Open(dir))
 	const orchestratorCost = 1*2 + 0.1*10 + 2*0.1 // 1M in at 2, 100k out at 10, 2M read from cache at 0.1
 	const carbonOwnCost = 1 * 2                   // 1M in at 2
-	if carbon, ok := groups["gemini-4-carbon"]; !ok || carbon.Calls != 2 || carbon.Unpriced != 0 ||
-		math.Abs(carbon.Cost["USD"]-(orchestratorCost+carbonOwnCost)) > 1e-9 || len(groups) != 4 {
-		t.Errorf("the orchestrator is priced as the model of its codename: %+v", groups)
+	if carbon, ok := groups["gemini-4-carbon"]; !ok || carbon.Calls != 4 || carbon.Unpriced != 0 ||
+		math.Abs(carbon.Cost["USD"]-(orchestratorCost+3*carbonOwnCost)) > 1e-9 ||
+		groups["gemini-helium"].Calls != 1 || groups["gemini-helium"].Unpriced != 0 || math.Abs(groups["gemini-helium"].Cost["USD"]-1.5) > 1e-9 ||
+		len(groups) != 5 {
+		t.Errorf("the orchestrator and versionless display name are priced as the model of their codename: %+v", groups)
 	}
 }
 
