@@ -1643,6 +1643,10 @@ private struct DesktopWidgetManagedListSection: View {
     let onReset: () -> Void
 
     @State private var isAddExpanded = false
+    @State private var isAddHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var motionAllowed: Bool { Store.shared.motion && !reduceMotion }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1674,7 +1678,6 @@ private struct DesktopWidgetManagedListSection: View {
                         DesktopWidgetManagedRow(
                             item: item,
                             actionSymbol: "minus.circle.fill",
-                            actionColor: Ink.bad,
                             actionTip: L("Remove \(item.title)")
                         ) {
                             withAnimation(Panel.disclosureSpring) {
@@ -1689,13 +1692,15 @@ private struct DesktopWidgetManagedListSection: View {
                                 isAddExpanded.toggle()
                             }
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 10) {
                                 Image(systemName: "plus.circle.fill")
+                                    .symbolRenderingMode(.hierarchical)
                                     .font(.system(size: 14.5, weight: .medium))
-                                    .foregroundStyle(Ink.ok)
+                                    .foregroundStyle(isAddHovered ? Ink.fg : Ink.fgSecondary)
+                                    .frame(width: 17)
                                 Text(L("Add…"))
                                     .font(.ui(0.923, .medium))
-                                    .foregroundStyle(Ink.fg)
+                                    .foregroundStyle(isAddHovered ? Ink.fg : Ink.fgSecondary)
                                 Spacer(minLength: 8)
                                 Text("\(availableToAdd.count)")
                                     .font(.ui(0.808, .medium))
@@ -1703,22 +1708,25 @@ private struct DesktopWidgetManagedListSection: View {
                                     .foregroundStyle(Ink.muted)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Ink.muted)
+                                    .foregroundStyle(isAddHovered ? Ink.fgSecondary : Ink.muted)
                                     .rotationEffect(.degrees(isAddExpanded ? 90 : 0))
                             }
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 6.5)
                             .contentShape(.rect)
-                            .hoverFill(Ink.hover, radius: 7)
+                            .hoverFill(Ink.hover, radius: 6)
+                            .animation(motionAllowed ? .easeOut(duration: 0.14) : nil, value: isAddHovered)
                         }
                         .buttonStyle(.plain)
+                        .onHover { inside in
+                            isAddHovered = inside
+                        }
 
                         VStack(spacing: 1) {
                             ForEach(availableToAdd) { candidate in
                                 DesktopWidgetManagedRow(
                                     item: candidate,
                                     actionSymbol: "plus.circle.fill",
-                                    actionColor: Ink.ok,
                                     actionTip: L("Add \(candidate.title)")
                                 ) {
                                     withAnimation(Panel.disclosureSpring) {
@@ -1757,9 +1765,13 @@ private struct DesktopWidgetManagedListSection: View {
 private struct DesktopWidgetManagedRow: View {
     let item: DesktopWidgetChoice
     let actionSymbol: String
-    let actionColor: Color
     let actionTip: String
     let onAction: () -> Void
+
+    @State private var isActionHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var motionAllowed: Bool { Store.shared.motion && !reduceMotion }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -1774,12 +1786,17 @@ private struct DesktopWidgetManagedRow: View {
 
             Button(action: onAction) {
                 Image(systemName: actionSymbol)
+                    .symbolRenderingMode(.hierarchical)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(actionColor)
+                    .foregroundStyle(isActionHovered ? Ink.fg : Ink.muted)
                     .frame(width: 24, height: 24)
                     .contentShape(.rect)
+                    .animation(motionAllowed ? .easeOut(duration: 0.14) : nil, value: isActionHovered)
             }
             .buttonStyle(.plain)
+            .onHover { inside in
+                isActionHovered = inside
+            }
             .help(actionTip)
         }
         .padding(.horizontal, 8)
